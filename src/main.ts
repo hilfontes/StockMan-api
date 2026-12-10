@@ -60,7 +60,9 @@ async function bootstrap(): Promise<void> {
 
   app.enableShutdownHooks();
   const port = Number(process.env.PORT ?? 4000);
-  await app.listen(port);
+  // Em produção HOST=127.0.0.1: a API só é acessível através do nginx.
+  const host = process.env.HOST;
+  await (host ? app.listen(port, host) : app.listen(port));
   logger.log(`StockMan API em http://localhost:${port}/api (docs: /api/docs)`);
 }
 

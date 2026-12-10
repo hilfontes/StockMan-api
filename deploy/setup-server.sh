@@ -60,6 +60,8 @@ SQL
   cat > $ENV_FILE <<ENV
 NODE_ENV=production
 PORT=$API_PORT
+# Só local: o acesso é sempre através do nginx
+HOST=127.0.0.1
 APP_TIMEZONE=Africa/Luanda
 DATABASE_URL="postgresql://stockman:$DB_PASSWORD@127.0.0.1:5432/stockman?schema=public"
 JWT_SECRET=$(openssl rand -hex 48)
