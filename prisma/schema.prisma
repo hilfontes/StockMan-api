@@ -1,0 +1,1408 @@
+// StockMan — modelo de dados
+// Regra de isolamento: todas as tabelas de negócio têm organizationId (UC-S15, regra 7.11).
+// Ver spec/01-gestao-stock/00-visao-geral.md e spec/02-fluxo-tramitacao-produtos/00-visao-geral.md
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum UserRole {
+  PLATFORM_ADMIN
+  SUPER_ADMIN
+  BU_ADMIN
+  STOCK_MANAGER
+  WAREHOUSE_OPERATOR
+  VIEWER
+}
+
+enum UserStatus {
+  PENDING_ACTIVATION
+  ACTIVE
+  INACTIVE
+}
+
+enum StockPointType {
+  CENTRAL_WAREHOUSE
+  STORE
+  DEPOT
+  MOBILE_UNIT
+  OTHER
+}
+
+enum MovementDirection {
+  IN
+  OUT
+}
+
+enum MovementType {
+  INITIAL_STOCK
+  SUPPLIER_RECEIPT
+  TRANSFER_SHIPMENT
+  TRANSFER_RECEIPT
+  TRANSFER_DISCREPANCY
+  INVENTORY_ADJUSTMENT
+  ADJUSTMENT
+  SUPPLIER_RETURN
+  RETURN_RECEIPT
+  REVERSAL
+}
+
+enum TransferStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  AWAITING_DESTINATION
+  SHIPPED
+  RECEIVED
+  RECEIVED_WITH_DISCREPANCIES
+  CLOSED
+  REJECTED
+  CANCELLED
+}
+
+enum TransferType {
+  INTERNAL
+  INTER_UNIT
+  REPLENISHMENT
+  REQUISITION_FULFILMENT
+  RETURN
+}
+
+enum TransferPriority {
+  NORMAL
+  URGENT
+}
+
+enum TransportMode {
+  OWN_VEHICLE
+  CARRIER
+  HAND_DELIVERY
+}
+
+enum DiscrepancyType {
+  SHORTAGE
+  SURPLUS
+  DAMAGE
+}
+
+enum DiscrepancyStatus {
+  OPEN
+  DISPUTED
+  RESOLVED
+}
+
+enum DiscrepancyResolution {
+  FOUND_AT_ORIGIN
+  COMPLEMENTARY_SHIPMENT
+  TRANSIT_LOSS
+  ORIGIN_ERROR_CONFIRMED
+  RETURN_TO_ORIGIN
+  ACCEPT_AS_ENTRY
+  WRITE_OFF
+  ACCEPT_DAMAGED
+}
+
+enum SupplierReceiptStatus {
+  EXPECTED
+  IN_PROGRESS
+  PENDING_APPROVAL
+  CONFIRMED
+  CANCELLED
+  VOIDED
+}
+
+enum SupplierDocumentType {
+  DELIVERY_NOTE
+  INVOICE
+  INVOICE_RECEIPT
+}
+
+// ─── Fase 3 ───────────────────────────────────────────────────────────────────
+
+enum InventoryStatus {
+  DRAFT
+  COUNTING
+  REVIEW
+  PENDING_APPROVAL
+  REGULARIZED
+  CANCELLED
+}
+
+enum InventoryType {
+  TOTAL
+  CATEGORY
+  LIST
+  CYCLIC
+}
+
+enum UncountedPolicy {
+  KEEP_SYSTEM
+  ZERO
+}
+
+enum AdjustmentStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum AdjustmentReason {
+  BREAKAGE
+  THEFT
+  EXPIRED
+  INTERNAL_CONSUMPTION
+  GIFT_SAMPLE
+  ERROR_CORRECTION
+  OTHER
+}
+
+enum AlertStatus {
+  OPEN
+  IN_PROGRESS
+  CLOSED
+}
+
+enum RequisitionStatus {
+  DRAFT
+  SUBMITTED
+  IN_ANALYSIS
+  FULFILLED
+  PARTIALLY_FULFILLED
+  REFUSED
+  CANCELLED
+}
+
+enum SupplierReturnStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SHIPPED
+  REJECTED
+  CANCELLED
+}
+
+enum SupplierReturnReason {
+  DEFECT
+  EXPIRY
+  EXCESS
+  SUPPLY_ERROR
+  OTHER
+}
+
+enum SupplierReturnResolution {
+  CREDIT_NOTE
+  REPLACEMENT
+  NO_COMPENSATION
+}
+
+enum TransferReturnReason {
+  DAMAGED
+  WRONG_SHIPMENT
+  REFUSED
+  OTHER
+}
+
+// ─── Plataforma / Organização ─────────────────────────────────────────────────
+
+model Organization {
+  id               String       @id @default(uuid()) @db.Uuid
+  code             String       @unique
+  name             String       @unique
+  nif              String?      @unique
+  address          String?
+  country          String?
+  phone            String?
+  email            String?
+  logoPath         String?
+  currency         String       @default("AOA")
+  locale           String       @default("pt")
+  status           RecordStatus @default(ACTIVE)
+  /// Fase 4 (UC-A01): login em dois fatores obrigatório para todos os utilizadores da Organização
+  requireTwoFactor Boolean      @default(false)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  businessUnits  BusinessUnit[]
+  stockPoints    StockPoint[]
+  users          User[]
+  categories     Category[]
+  products       Product[]
+  unitsOfMeasure UnitOfMeasure[]
+  suppliers      Supplier[]
+
+  @@map("organizations")
+}
+
+model BusinessUnit {
+  id                               String       @id @default(uuid()) @db.Uuid
+  organizationId                   String       @db.Uuid
+  code                             String
+  name                             String
+  nif                              String?
+  address                          String?
+  province                         String?
+  municipality                     String?
+  phone                            String?
+  email                            String?
+  managerUserId                    String?      @db.Uuid
+  currency                         String       @default("AOA")
+  requiresInternalTransferApproval Boolean      @default(true)
+  blindReceiving                   Boolean      @default(false)
+  allowSelfApproval                Boolean      @default(false)
+  costVarianceAlertPct             Int          @default(10)
+  minShelfLifeDays                 Int          @default(30)
+  transitAlertDays                 Int          @default(3)
+  // Fase 3 — UC-S08, UC-S09, UC-T10
+  adjustmentAutoApproveLimit       Decimal      @default(0) @db.Decimal(18, 2)
+  inventoryApprovalLimit           Decimal      @default(100000) @db.Decimal(18, 2)
+  inventoryTolerancePct            Int          @default(5)
+  returnApprovalLimit              Decimal      @default(100000) @db.Decimal(18, 2)
+  returnAutoApproveTransfers       Boolean      @default(true)
+  logoPath                         String?
+  status                           RecordStatus @default(ACTIVE)
+  createdAt                        DateTime     @default(now())
+  updatedAt                        DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  stockPoints  StockPoint[]
+  users        User[]       @relation("UserBusinessUnit")
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("business_units")
+}
+
+model StockPoint {
+  id                      String         @id @default(uuid()) @db.Uuid
+  organizationId          String         @db.Uuid
+  businessUnitId          String         @db.Uuid
+  code                    String
+  name                    String
+  type                    StockPointType
+  address                 String?
+  province                String?
+  municipality            String?
+  latitude                Decimal?       @db.Decimal(10, 7)
+  longitude               Decimal?       @db.Decimal(10, 7)
+  responsibleUserId       String?        @db.Uuid
+  phone                   String?
+  email                   String?
+  sellable                Boolean        @default(false)
+  canSendTransfers        Boolean        @default(true)
+  canReceiveTransfers     Boolean        @default(true)
+  canReceiveFromSuppliers Boolean        @default(true)
+  status                  RecordStatus   @default(ACTIVE)
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+
+  organization    Organization      @relation(fields: [organizationId], references: [id])
+  businessUnit    BusinessUnit      @relation(fields: [businessUnitId], references: [id])
+  balances        StockBalance[]
+  userAccess      UserStockPoint[]
+  transfersOut    Transfer[]        @relation("TransferOrigin")
+  transfersIn     Transfer[]        @relation("TransferDestination")
+  receipts        SupplierReceipt[]
+  inventories     Inventory[]
+  adjustments     Adjustment[]
+  requisitionsOut Requisition[]     @relation("RequisitionRequesting")
+  requisitionsIn  Requisition[]     @relation("RequisitionSupplying")
+  supplierReturns SupplierReturn[]
+
+  @@unique([businessUnitId, code])
+  @@index([organizationId])
+  @@map("stock_points")
+}
+
+// ─── Utilizadores ─────────────────────────────────────────────────────────────
+
+model User {
+  id                     String     @id @default(uuid()) @db.Uuid
+  // null apenas para PLATFORM_ADMIN
+  organizationId         String?    @db.Uuid
+  // null para PLATFORM_ADMIN e SUPER_ADMIN (acede a todas as UN da Organização)
+  businessUnitId         String?    @db.Uuid
+  name                   String
+  email                  String     @unique
+  phone                  String?
+  passwordHash           String?
+  role                   UserRole
+  status                 UserStatus @default(PENDING_ACTIVATION)
+  allStockPoints         Boolean    @default(true)
+  // MANAGE_CATALOG | APPROVE_ADJUSTMENTS | VIEW_ALL_BUSINESS_UNITS
+  permissions            String[]   @default([])
+  locale                 String     @default("pt")
+  theme                  String     @default("system")
+  activationTokenHash    String?
+  activationTokenExpires DateTime?
+  lastLoginAt            DateTime?
+  passwordChangedAt      DateTime?
+  // ── Fase 4: bloqueio de conta (UC-A04) ──
+  failedLoginCount       Int        @default(0)
+  lastFailedLoginAt      DateTime?
+  /// Conta bloqueada (só um Admin desbloqueia); null = não bloqueada
+  lockedAt               DateTime?
+  lockedReason           String?
+  // ── Fase 4: 2FA TOTP (UC-A01) ──
+  twoFactorEnabled       Boolean    @default(false)
+  /// Segredo TOTP cifrado (AES-256-GCM, ver shared/infrastructure/security/secret-box)
+  twoFactorSecret        String?
+  /// Segredo em configuração (ainda não confirmado com um código)
+  twoFactorPendingSecret String?
+  twoFactorEnabledAt     DateTime?
+  twoFactorFailedCount   Int        @default(0)
+  twoFactorLockedUntil   DateTime?
+  /// Hashes (bcrypt) dos códigos de recuperação ainda não usados
+  twoFactorRecoveryCodes String[]   @default([])
+  // ── Fase 4: sessões (UC-A03) e notificações ──
+  /// Utilizador em campo (tablet/telemóvel): usa o timeout de inatividade alargado
+  extendedSessionTimeout Boolean    @default(false)
+  /// Preferências de email por tipo de notificação ({ "TRANSFER_SUBMITTED": false, ... }); ausente = ativo
+  emailPreferences       Json?
+  /// Interruptor geral dos emails de notificação (as notificações no sistema mantêm-se)
+  emailNotifications     Boolean    @default(true)
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
+
+  organization    Organization?        @relation(fields: [organizationId], references: [id])
+  businessUnit    BusinessUnit?        @relation("UserBusinessUnit", fields: [businessUnitId], references: [id])
+  stockPoints     UserStockPoint[]
+  sessions        UserSession[]
+  resetTokens     PasswordResetToken[]
+  notifications   Notification[]
+  reportViews     ReportView[]
+  reportFavorites ReportFavorite[]
+  reportSchedules ReportSchedule[]
+
+  @@index([organizationId])
+  @@map("users")
+}
+
+model UserStockPoint {
+  userId       String @db.Uuid
+  stockPointId String @db.Uuid
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stockPoint StockPoint @relation(fields: [stockPointId], references: [id])
+
+  @@id([userId, stockPointId])
+  @@map("user_stock_points")
+}
+
+// ─── Catálogo da Organização ──────────────────────────────────────────────────
+
+model UnitOfMeasure {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  code           String
+  name           String
+  status         RecordStatus @default(ACTIVE)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  products     Product[]
+
+  @@unique([organizationId, code])
+  @@map("units_of_measure")
+}
+
+model Category {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  parentId       String?      @db.Uuid
+  name           String
+  code           String?
+  description    String?
+  // caminho relativo (dentro de UPLOADS_DIR/<organizationId>/categories) sem sufixo de tamanho
+  imageKey       String?
+  sortOrder      Int          @default(0)
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  parent       Category?    @relation("CategoryTree", fields: [parentId], references: [id])
+  children     Category[]   @relation("CategoryTree")
+  products     Product[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, parentId])
+  @@map("categories")
+}
+
+model Supplier {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  code           String
+  name           String
+  nif            String
+  address        String?
+  country        String?
+  province       String?
+  contactName    String?
+  phone          String?
+  email          String?
+  leadTimeDays   Int?
+  notes          String?
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  products     Product[]
+  receipts     SupplierReceipt[]
+  returns      SupplierReturn[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, nif])
+  @@map("suppliers")
+}
+
+model Product {
+  id                  String       @id @default(uuid()) @db.Uuid
+  organizationId      String       @db.Uuid
+  categoryId          String       @db.Uuid
+  unitOfMeasureId     String       @db.Uuid
+  preferredSupplierId String?      @db.Uuid
+  sku                 String
+  name                String
+  description         String?
+  brand               String?
+  costPrice           Decimal      @db.Decimal(18, 4)
+  salePrice           Decimal?     @db.Decimal(18, 4)
+  vatRate             Decimal?     @db.Decimal(5, 2)
+  tracksExpiry        Boolean      @default(false)
+  expiryAlertDays     Int          @default(7)
+  defaultMinStock     Decimal      @default(0) @db.Decimal(18, 3)
+  defaultMaxStock     Decimal?     @db.Decimal(18, 3)
+  hasMovements        Boolean      @default(false)
+  status              RecordStatus @default(ACTIVE)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  organization      Organization          @relation(fields: [organizationId], references: [id])
+  category          Category              @relation(fields: [categoryId], references: [id])
+  unitOfMeasure     UnitOfMeasure         @relation(fields: [unitOfMeasureId], references: [id])
+  preferredSupplier Supplier?             @relation(fields: [preferredSupplierId], references: [id])
+  barcodes          ProductBarcode[]
+  packagings        ProductPackaging[]
+  costHistory       ProductCostHistory[]
+  balances          StockBalance[]
+  transferLines     TransferLine[]
+  receiptLines      SupplierReceiptLine[]
+  inventoryLines    InventoryLine[]
+  adjustmentLines   AdjustmentLine[]
+  requisitionLines  RequisitionLine[]
+  returnLines       SupplierReturnLine[]
+
+  @@unique([organizationId, sku])
+  @@index([organizationId, categoryId])
+  @@map("products")
+}
+
+model ProductBarcode {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  productId      String @db.Uuid
+  code           String
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, code])
+  @@map("product_barcodes")
+}
+
+model ProductPackaging {
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String  @db.Uuid
+  name      String
+  factor    Decimal @db.Decimal(18, 3)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_packagings")
+}
+
+model ProductCostHistory {
+  id          String   @id @default(uuid()) @db.Uuid
+  productId   String   @db.Uuid
+  oldCost     Decimal  @db.Decimal(18, 4)
+  newCost     Decimal  @db.Decimal(18, 4)
+  changedById String   @db.Uuid
+  changedAt   DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_cost_history")
+}
+
+// ─── Stock ────────────────────────────────────────────────────────────────────
+
+model StockBalance {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  stockPointId   String    @db.Uuid
+  productId      String    @db.Uuid
+  quantity       Decimal   @default(0) @db.Decimal(18, 3)
+  reserved       Decimal   @default(0) @db.Decimal(18, 3)
+  // null = usa o valor por omissão do produto
+  minStock       Decimal?  @db.Decimal(18, 3)
+  maxStock       Decimal?  @db.Decimal(18, 3)
+  lastMovementAt DateTime?
+  // UC-S08 2.2 — inventário cíclico (produtos há mais tempo sem contagem)
+  lastCountedAt  DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  stockPoint StockPoint @relation(fields: [stockPointId], references: [id])
+  product    Product    @relation(fields: [productId], references: [id])
+
+  @@unique([stockPointId, productId])
+  @@index([organizationId, productId])
+  @@map("stock_balances")
+}
+
+model StockLot {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  stockPointId   String   @db.Uuid
+  productId      String   @db.Uuid
+  lotNumber      String
+  expiryDate     DateTime @db.Date
+  quantity       Decimal  @default(0) @db.Decimal(18, 3)
+  // UC-S11 Validades 4 — "em promoção/remarcação" (informativo)
+  onPromotion    Boolean  @default(false)
+  updatedAt      DateTime @updatedAt
+
+  @@unique([stockPointId, productId, lotNumber])
+  @@index([organizationId, expiryDate])
+  @@map("stock_lots")
+}
+
+// Registo imutável (append-only) — base do Kardex (UC-S10)
+model StockMovement {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @db.Uuid
+  stockPointId   String            @db.Uuid
+  productId      String            @db.Uuid
+  lotNumber      String?
+  type           MovementType
+  direction      MovementDirection
+  quantity       Decimal           @db.Decimal(18, 3)
+  balanceAfter   Decimal           @db.Decimal(18, 3)
+  unitCost       Decimal           @db.Decimal(18, 4)
+  documentType   String
+  documentId     String            @db.Uuid
+  documentNumber String
+  userId         String            @db.Uuid
+  notes          String?
+  createdAt      DateTime          @default(now())
+
+  @@index([organizationId, stockPointId, productId, createdAt])
+  @@index([organizationId, createdAt])
+  @@index([documentId])
+  @@map("stock_movements")
+}
+
+// ─── Remessas (Fase 2) ────────────────────────────────────────────────────────
+
+model Transfer {
+  id                          String                @id @default(uuid()) @db.Uuid
+  organizationId              String                @db.Uuid
+  number                      String?
+  type                        TransferType
+  status                      TransferStatus        @default(DRAFT)
+  priority                    TransferPriority      @default(NORMAL)
+  originStockPointId          String                @db.Uuid
+  destinationStockPointId     String                @db.Uuid
+  originBusinessUnitId        String                @db.Uuid
+  destinationBusinessUnitId   String                @db.Uuid
+  expectedShipDate            DateTime?             @db.Date
+  expectedArrivalDate         DateTime?             @db.Date
+  notes                       String?
+  createdById                 String                @db.Uuid
+  submittedAt                 DateTime?
+  approvedById                String?               @db.Uuid
+  approvedAt                  DateTime?
+  destinationApprovedById     String?               @db.Uuid
+  destinationApprovedAt       DateTime?
+  shippedById                 String?               @db.Uuid
+  shippedAt                   DateTime?
+  receivedById                String?               @db.Uuid
+  receivedAt                  DateTime?
+  closedAt                    DateTime?
+  rejectedById                String?               @db.Uuid
+  rejectedAt                  DateTime?
+  rejectionReason             String?
+  cancelledById               String?               @db.Uuid
+  cancelledAt                 DateTime?
+  cancellationReason          String?
+  // UC-T03 A3 — remessas entre UN exigem aceitação do destino
+  requiresDestinationApproval Boolean               @default(false)
+  // UC-T04 5 — dados de transporte
+  volumes                     Int?
+  transportMode               TransportMode?
+  carrierName                 String?
+  vehiclePlate                String?
+  driverName                  String?
+  // UC-T05 — volumes recebidos e conferência guardada sem confirmar (A1)
+  receivedVolumes             Int?
+  receivingDraft              Json?
+  guidePrintCount             Int                   @default(0)
+  // Remessa de saldo (UC-T04 A1), envio complementar (UC-T06) ou retorno (UC-T05 A4)
+  parentTransferId            String?               @db.Uuid
+  // UC-T09 — remessa gerada ao atender uma requisição
+  requisitionId               String?               @db.Uuid
+  // UC-T10 — motivo do retorno ao ponto de origem (remessas do tipo RETURN)
+  returnReason                TransferReturnReason?
+  createdAt                   DateTime              @default(now())
+  updatedAt                   DateTime              @updatedAt
+
+  lines         TransferLine[]
+  discrepancies TransferDiscrepancy[]
+  origin        StockPoint            @relation("TransferOrigin", fields: [originStockPointId], references: [id])
+  destination   StockPoint            @relation("TransferDestination", fields: [destinationStockPointId], references: [id])
+  parent        Transfer?             @relation("TransferFollowUps", fields: [parentTransferId], references: [id])
+  followUps     Transfer[]            @relation("TransferFollowUps")
+  requisition   Requisition?          @relation(fields: [requisitionId], references: [id])
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([organizationId, originStockPointId])
+  @@index([organizationId, destinationStockPointId])
+  @@index([requisitionId])
+  @@map("transfers")
+}
+
+model TransferLine {
+  id           String   @id @default(uuid()) @db.Uuid
+  transferId   String   @db.Uuid
+  lineNo       Int      @default(0)
+  productId    String   @db.Uuid
+  // lote pedido (opcional — UC-T02 3.4); os lotes efetivos ficam em TransferLineLot
+  lotNumber    String?
+  requestedQty Decimal  @db.Decimal(18, 3)
+  approvedQty  Decimal? @db.Decimal(18, 3)
+  shippedQty   Decimal? @db.Decimal(18, 3)
+  receivedQty  Decimal? @db.Decimal(18, 3)
+  damagedQty   Decimal? @db.Decimal(18, 3)
+  unitCost     Decimal? @db.Decimal(18, 4)
+  notes        String?
+  approvalNote String?
+  shipNote     String?
+  receiveNote  String?
+  // UC-T05 A3 — produto não previsto registado na receção
+  unexpected   Boolean  @default(false)
+
+  transfer      Transfer              @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product       Product               @relation(fields: [productId], references: [id])
+  lots          TransferLineLot[]
+  discrepancies TransferDiscrepancy[]
+
+  @@index([productId])
+  @@index([transferId])
+  @@map("transfer_lines")
+}
+
+model TransferLineLot {
+  id          String   @id @default(uuid()) @db.Uuid
+  lineId      String   @db.Uuid
+  lotNumber   String
+  expiryDate  DateTime @db.Date
+  shippedQty  Decimal  @default(0) @db.Decimal(18, 3)
+  receivedQty Decimal? @db.Decimal(18, 3)
+  damagedQty  Decimal? @db.Decimal(18, 3)
+
+  line TransferLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+
+  @@unique([lineId, lotNumber])
+  @@map("transfer_line_lots")
+}
+
+// UC-T06 — uma divergência por linha/lote e tipo
+model TransferDiscrepancy {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  organizationId     String                 @db.Uuid
+  transferId         String                 @db.Uuid
+  lineId             String                 @db.Uuid
+  productId          String                 @db.Uuid
+  lotNumber          String?
+  expiryDate         DateTime?              @db.Date
+  type               DiscrepancyType
+  quantity           Decimal                @db.Decimal(18, 3)
+  status             DiscrepancyStatus      @default(OPEN)
+  resolution         DiscrepancyResolution?
+  responsible        String?
+  comment            String?
+  disputeReason      String?
+  disputedById       String?                @db.Uuid
+  disputedAt         DateTime?
+  resolvedById       String?                @db.Uuid
+  resolvedAt         DateTime?
+  followUpTransferId String?                @db.Uuid
+  createdAt          DateTime               @default(now())
+
+  transfer Transfer     @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  line     TransferLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([transferId])
+  @@map("transfer_discrepancies")
+}
+
+// ─── Receção de Fornecedor (UC-T08) ───────────────────────────────────────────
+
+model SupplierReceipt {
+  id                  String                @id @default(uuid()) @db.Uuid
+  organizationId      String                @db.Uuid
+  businessUnitId      String                @db.Uuid
+  stockPointId        String                @db.Uuid
+  supplierId          String                @db.Uuid
+  number              String?
+  status              SupplierReceiptStatus
+  documentType        SupplierDocumentType?
+  documentNumber      String?
+  documentDate        DateTime?             @db.Date
+  expectedDate        DateTime?             @db.Date
+  receivedDate        DateTime?             @db.Date
+  orderNumber         String?
+  updateCostPrice     Boolean               @default(false)
+  notes               String?
+  parentReceiptId     String?               @db.Uuid
+  createdById         String                @db.Uuid
+  approvalRequestedAt DateTime?
+  confirmedById       String?               @db.Uuid
+  confirmedAt         DateTime?
+  cancelledById       String?               @db.Uuid
+  cancelledAt         DateTime?
+  cancellationReason  String?
+  voidedById          String?               @db.Uuid
+  voidedAt            DateTime?
+  voidReason          String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  supplier   Supplier              @relation(fields: [supplierId], references: [id])
+  stockPoint StockPoint            @relation(fields: [stockPointId], references: [id])
+  lines      SupplierReceiptLine[]
+  returns    SupplierReturn[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([organizationId, supplierId, documentNumber])
+  @@map("supplier_receipts")
+}
+
+model SupplierReceiptLine {
+  id          String    @id @default(uuid()) @db.Uuid
+  receiptId   String    @db.Uuid
+  lineNo      Int       @default(0)
+  productId   String    @db.Uuid
+  // quantidade encomendada (receção prevista — A1)
+  expectedQty Decimal?  @db.Decimal(18, 3)
+  // quantidade recebida conforme (entra em stock)
+  quantity    Decimal   @default(0) @db.Decimal(18, 3)
+  // A3 — danificada/rejeitada (não entra em stock)
+  rejectedQty Decimal   @default(0) @db.Decimal(18, 3)
+  unitCost    Decimal   @db.Decimal(18, 4)
+  lotNumber   String?
+  expiryDate  DateTime? @db.Date
+  notes       String?
+
+  receipt SupplierReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id])
+
+  @@index([receiptId])
+  @@index([productId])
+  @@map("supplier_receipt_lines")
+}
+
+// ─── Inventário (UC-S08) ──────────────────────────────────────────────────────
+
+model Inventory {
+  id                    String           @id @default(uuid()) @db.Uuid
+  organizationId        String           @db.Uuid
+  businessUnitId        String           @db.Uuid
+  stockPointId          String           @db.Uuid
+  number                String?
+  type                  InventoryType
+  status                InventoryStatus  @default(DRAFT)
+  description           String?
+  plannedDate           DateTime?        @db.Date
+  blindCount            Boolean          @default(true)
+  blockMovements        Boolean          @default(false)
+  // Parâmetros de geração da lista (tipos CATEGORY e CYCLIC)
+  categoryIds           String[]         @default([])
+  cyclicCount           Int?
+  // A1 — tratamento das linhas não contadas ao concluir a contagem
+  uncountedPolicy       UncountedPolicy?
+  createdById           String           @db.Uuid
+  startedById           String?          @db.Uuid
+  startedAt             DateTime?
+  countClosedById       String?          @db.Uuid
+  countClosedAt         DateTime?
+  approvalRequestedById String?          @db.Uuid
+  approvalRequestedAt   DateTime?
+  // A2 — comentário de devolução (volta a Em Revisão)
+  approvalComment       String?
+  approvedById          String?          @db.Uuid
+  approvedAt            DateTime?
+  regularizedById       String?          @db.Uuid
+  regularizedAt         DateTime?
+  cancelledById         String?          @db.Uuid
+  cancelledAt           DateTime?
+  cancellationReason    String?
+  // Soma do valor absoluto das diferenças (apuramento)
+  differenceValue       Decimal?         @db.Decimal(18, 2)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  stockPoint StockPoint         @relation(fields: [stockPointId], references: [id])
+  lines      InventoryLine[]
+  counters   InventoryCounter[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([organizationId, stockPointId])
+  @@map("inventories")
+}
+
+model InventoryCounter {
+  inventoryId String @db.Uuid
+  userId      String @db.Uuid
+
+  inventory Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+
+  @@id([inventoryId, userId])
+  @@map("inventory_counters")
+}
+
+model InventoryLine {
+  id          String    @id @default(uuid()) @db.Uuid
+  inventoryId String    @db.Uuid
+  lineNo      Int       @default(0)
+  productId   String    @db.Uuid
+  // null = produto sem controlo de validade (ou stock sem lote)
+  lotNumber   String?
+  expiryDate  DateTime? @db.Date
+  // Passo 4 — snapshot da quantidade do sistema ao iniciar a contagem
+  systemQty   Decimal?  @db.Decimal(18, 3)
+  countedQty  Decimal?  @db.Decimal(18, 3)
+  countedById String?   @db.Uuid
+  countedAt   DateTime?
+  // Passo 8 — linha marcada para recontagem
+  recount     Boolean   @default(false)
+  recountNo   Int       @default(0)
+  // Passo 5.3 — produto encontrado não previsto na lista
+  unexpected  Boolean   @default(false)
+  unitCost    Decimal?  @db.Decimal(18, 4)
+  // Passo 9 — motivo da diferença
+  reason      String?
+  // Quantidade efetivamente regularizada (+ entrada / − saída)
+  adjustedQty Decimal?  @db.Decimal(18, 3)
+
+  inventory Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@index([inventoryId])
+  @@index([productId])
+  @@map("inventory_lines")
+}
+
+// ─── Ajustes e Quebras (UC-S09) ───────────────────────────────────────────────
+
+model Adjustment {
+  id                String            @id @default(uuid()) @db.Uuid
+  organizationId    String            @db.Uuid
+  businessUnitId    String            @db.Uuid
+  stockPointId      String            @db.Uuid
+  number            String?
+  status            AdjustmentStatus  @default(DRAFT)
+  direction         MovementDirection
+  reason            AdjustmentReason
+  // Obrigatória quando o motivo é OTHER
+  reasonDescription String?
+  notes             String?
+  totalValue        Decimal           @default(0) @db.Decimal(18, 2)
+  autoApproved      Boolean           @default(false)
+  createdById       String            @db.Uuid
+  submittedAt       DateTime?
+  approvedById      String?           @db.Uuid
+  approvedAt        DateTime?
+  rejectedById      String?           @db.Uuid
+  rejectedAt        DateTime?
+  rejectionReason   String?
+  cancelledById     String?           @db.Uuid
+  cancelledAt       DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  stockPoint StockPoint       @relation(fields: [stockPointId], references: [id])
+  lines      AdjustmentLine[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([organizationId, stockPointId])
+  @@map("adjustments")
+}
+
+model AdjustmentLine {
+  id           String    @id @default(uuid()) @db.Uuid
+  adjustmentId String    @db.Uuid
+  lineNo       Int       @default(0)
+  productId    String    @db.Uuid
+  lotNumber    String?
+  expiryDate   DateTime? @db.Date
+  quantity     Decimal   @db.Decimal(18, 3)
+  unitCost     Decimal   @db.Decimal(18, 4)
+  notes        String?
+
+  adjustment Adjustment @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id])
+
+  @@index([adjustmentId])
+  @@index([productId])
+  @@map("adjustment_lines")
+}
+
+// ─── Alertas de Reposição (UC-S11) ────────────────────────────────────────────
+// No máximo um alerta não fechado por produto e ponto: índice único parcial criado na migração.
+
+model ReplenishmentAlert {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  stockPointId   String      @db.Uuid
+  productId      String      @db.Uuid
+  status         AlertStatus @default(OPEN)
+  // 'LOW' | 'OUT' na última sincronização
+  level          String
+  openedAt       DateTime    @default(now())
+  closedAt       DateTime?
+  // Documento que trata o alerta (TRANSFER, REQUISITION ou SUPPLIER_RECEIPT)
+  documentType   String?
+  documentId     String?     @db.Uuid
+  documentNumber String?
+  updatedAt      DateTime    @updatedAt
+
+  @@index([organizationId, status])
+  @@index([stockPointId, productId])
+  @@map("replenishment_alerts")
+}
+
+// ─── Requisições Internas (UC-T09) ────────────────────────────────────────────
+
+model Requisition {
+  id                       String            @id @default(uuid()) @db.Uuid
+  organizationId           String            @db.Uuid
+  number                   String?
+  status                   RequisitionStatus @default(DRAFT)
+  priority                 TransferPriority  @default(NORMAL)
+  // Ponto requisitante = destino da remessa; ponto fornecedor = origem
+  requestingStockPointId   String            @db.Uuid
+  supplyingStockPointId    String            @db.Uuid
+  requestingBusinessUnitId String            @db.Uuid
+  supplyingBusinessUnitId  String            @db.Uuid
+  neededBy                 DateTime?         @db.Date
+  justification            String?
+  createdById              String            @db.Uuid
+  submittedAt              DateTime?
+  analysisById             String?           @db.Uuid
+  analysisAt               DateTime?
+  refusedById              String?           @db.Uuid
+  refusedAt                DateTime?
+  refusalReason            String?
+  cancelledById            String?           @db.Uuid
+  cancelledAt              DateTime?
+  cancellationReason       String?
+  // A3 — atendida parcialmente com saldo em aberto para novo atendimento
+  balanceOpen              Boolean           @default(false)
+  closedAt                 DateTime?
+  // A1/A2 — duplicada ou redirecionada a partir de outra requisição
+  parentRequisitionId      String?           @db.Uuid
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+
+  requesting StockPoint        @relation("RequisitionRequesting", fields: [requestingStockPointId], references: [id])
+  supplying  StockPoint        @relation("RequisitionSupplying", fields: [supplyingStockPointId], references: [id])
+  lines      RequisitionLine[]
+  transfers  Transfer[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([organizationId, requestingStockPointId])
+  @@index([organizationId, supplyingStockPointId])
+  @@map("requisitions")
+}
+
+model RequisitionLine {
+  id            String  @id @default(uuid()) @db.Uuid
+  requisitionId String  @db.Uuid
+  lineNo        Int     @default(0)
+  productId     String  @db.Uuid
+  requestedQty  Decimal @db.Decimal(18, 3)
+  // Soma das quantidades das remessas (não canceladas) geradas pela requisição
+  fulfilledQty  Decimal @default(0) @db.Decimal(18, 3)
+  // Saldo anulado (fecho do saldo ou redirecionamento para outro ponto)
+  closedQty     Decimal @default(0) @db.Decimal(18, 3)
+  notes         String?
+
+  requisition Requisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  product     Product     @relation(fields: [productId], references: [id])
+
+  @@index([requisitionId])
+  @@index([productId])
+  @@map("requisition_lines")
+}
+
+// ─── Devoluções a Fornecedor (UC-T10) ─────────────────────────────────────────
+// O retorno ao ponto de origem é uma remessa do tipo RETURN (Transfer.returnReason).
+
+model SupplierReturn {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  organizationId     String                    @db.Uuid
+  businessUnitId     String                    @db.Uuid
+  stockPointId       String                    @db.Uuid
+  supplierId         String                    @db.Uuid
+  // Receção original (opcional)
+  receiptId          String?                   @db.Uuid
+  number             String?
+  status             SupplierReturnStatus      @default(DRAFT)
+  reason             SupplierReturnReason
+  notes              String?
+  totalValue         Decimal                   @default(0) @db.Decimal(18, 2)
+  createdById        String                    @db.Uuid
+  submittedAt        DateTime?
+  approvedById       String?                   @db.Uuid
+  approvedAt         DateTime?
+  rejectedById       String?                   @db.Uuid
+  rejectedAt         DateTime?
+  rejectionReason    String?
+  shippedById        String?                   @db.Uuid
+  shippedAt          DateTime?
+  cancelledById      String?                   @db.Uuid
+  cancelledAt        DateTime?
+  cancellationReason String?
+  // Passo 7 — resolução com o fornecedor (informativo)
+  resolution         SupplierReturnResolution?
+  resolutionNote     String?
+  resolvedById       String?                   @db.Uuid
+  resolvedAt         DateTime?
+  printCount         Int                       @default(0)
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+
+  stockPoint StockPoint           @relation(fields: [stockPointId], references: [id])
+  supplier   Supplier             @relation(fields: [supplierId], references: [id])
+  receipt    SupplierReceipt?     @relation(fields: [receiptId], references: [id])
+  lines      SupplierReturnLine[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([receiptId])
+  @@map("supplier_returns")
+}
+
+model SupplierReturnLine {
+  id            String    @id @default(uuid()) @db.Uuid
+  returnId      String    @db.Uuid
+  lineNo        Int       @default(0)
+  productId     String    @db.Uuid
+  receiptLineId String?   @db.Uuid
+  lotNumber     String?
+  expiryDate    DateTime? @db.Date
+  quantity      Decimal   @db.Decimal(18, 3)
+  unitCost      Decimal   @db.Decimal(18, 4)
+  notes         String?
+
+  supplierReturn SupplierReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  product        Product        @relation(fields: [productId], references: [id])
+
+  @@index([returnId])
+  @@index([productId])
+  @@map("supplier_return_lines")
+}
+
+// Histórico (linha temporal) de documentos: remessas e receções (UC-T01 A1.3)
+model DocumentEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  documentType   String
+  documentId     String   @db.Uuid
+  action         String
+  userId         String?  @db.Uuid
+  comment        String?
+  data           Json?
+  createdAt      DateTime @default(now())
+
+  @@index([documentType, documentId, createdAt])
+  @@map("document_events")
+}
+
+// ─── Transversal ──────────────────────────────────────────────────────────────
+
+model DocumentSequence {
+  organizationId String @db.Uuid
+  businessUnitId String @db.Uuid
+  docType        String
+  year           Int
+  lastValue      Int    @default(0)
+
+  @@id([organizationId, businessUnitId, docType, year])
+  @@map("document_sequences")
+}
+
+// Trilha de auditoria append-only (regra 7.5, UC-A05).
+// Imutável: triggers na base de dados recusam DELETE e qualquer UPDATE que não seja o selo
+// (chainIndex/prevHash/hash, preenchidos uma única vez pelo AuditSealer — cadeia de hashes).
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  /// Ordem de inserção (não garante a ordem de commit; a cadeia usa chainIndex)
+  seq            BigInt   @default(autoincrement())
+  organizationId String?  @db.Uuid
+  userId         String?  @db.Uuid
+  /// Email do utilizador no momento do evento (o utilizador pode mudar de email)
+  userEmail      String?
+  action         String
+  /// SUCCESS | FAILED
+  result         String   @default("SUCCESS")
+  /// LOW | MEDIUM | HIGH | CRITICAL
+  severity       String   @default("LOW")
+  entityType     String
+  entityId       String?
+  before         Json?
+  after          Json?
+  details        Json?
+  ip             String?
+  userAgent      String?
+  sessionId      String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  chainIndex     BigInt?  @unique
+  prevHash       String?
+  hash           String?
+
+  @@index([organizationId, createdAt])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+// ─── Fase 4: autenticação, sessões, email, notificações, relatórios ──────────
+
+enum SessionEndReason {
+  LOGOUT
+  IDLE_TIMEOUT
+  EXPIRED
+  SUPERSEDED
+  FORCED_BY_ADMIN
+  PASSWORD_CHANGED
+  ACCOUNT_LOCKED
+  ACCOUNT_DISABLED
+}
+
+/// Configuração global da plataforma (linha única, id = 1) — Administrador da Plataforma
+model PlatformSettings {
+  id                             Int      @id @default(1)
+  /// UC-A03 1.1 / 1.5 — minutos de inatividade até ao aviso; o logout ocorre warningMinutes depois
+  sessionIdleMinutes             Int      @default(30)
+  sessionIdleMinutesExtended     Int      @default(60)
+  sessionWarningMinutes          Int      @default(5)
+  /// UC-A03 2.1 — uma sessão ativa por utilizador
+  singleSessionPerUser           Boolean  @default(true)
+  /// UC-A04 — tentativas de login falhadas consecutivas até ao bloqueio
+  maxFailedLogins                Int      @default(5)
+  /// Minutos sem tentativas após os quais o contador de falhas recomeça
+  failedLoginResetMinutes        Int      @default(30)
+  /// UC-A01 — 2FA obrigatório para os Administradores da Plataforma
+  requireTwoFactorPlatformAdmins Boolean  @default(false)
+  updatedAt                      DateTime @updatedAt
+  updatedById                    String?  @db.Uuid
+
+  @@map("platform_settings")
+}
+
+/// Sessão ativa e histórico de sessões (UC-A03). O JWT leva o id da sessão (claim sid).
+model UserSession {
+  id              String            @id @default(uuid()) @db.Uuid
+  userId          String            @db.Uuid
+  organizationId  String?           @db.Uuid
+  createdAt       DateTime          @default(now())
+  lastActivityAt  DateTime          @default(now())
+  /// Fim absoluto (duração do JWT)
+  expiresAt       DateTime
+  endedAt         DateTime?
+  endReason       SessionEndReason?
+  endedById       String?           @db.Uuid
+  ip              String?
+  userAgent       String?
+  /// TOTP | RECOVERY_CODE | null (sem 2FA)
+  twoFactorMethod String?
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, endedAt])
+  @@index([organizationId, endedAt])
+  @@map("user_sessions")
+}
+
+/// Token de recuperação de password (UC-A02): uso único, 15 minutos; só o hash é guardado
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+  ip        String?
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("password_reset_tokens")
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+  /// Sem servidor SMTP configurado: o email foi gravado em disco (desenvolvimento)
+  LOGGED
+}
+
+/// Fila de saída de emails (todos os emails passam por aqui; reenvio automático das falhas)
+model EmailOutbox {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String?     @db.Uuid
+  toAddress      String
+  subject        String
+  /// Identificador do modelo (ex.: PASSWORD_RESET, NOTIFICATION, REPORT_SCHEDULE)
+  template       String
+  html           String
+  text           String
+  /// [{ filename, contentType, base64 }]
+  attachments    Json?
+  status         EmailStatus @default(PENDING)
+  attempts       Int         @default(0)
+  lastError      String?
+  createdAt      DateTime    @default(now())
+  sentAt         DateTime?
+
+  @@index([status, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("email_outbox")
+}
+
+/// Notificação no sistema (sino) — e, conforme as preferências, por email
+model Notification {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String?   @db.Uuid
+  userId         String    @db.Uuid
+  /// Tipo do evento (ex.: TRANSFER_SUBMITTED, STOCK_OUT, LOT_EXPIRING)
+  type           String
+  title          String
+  body           String?
+  /// Caminho no frontend (ex.: /remessas/<id>)
+  link           String?
+  entityType     String?
+  entityId       String?
+  /// LOW | NORMAL | HIGH
+  priority       String    @default("NORMAL")
+  readAt         DateTime?
+  emailedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, readAt, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("notifications")
+}
+
+/// Filtros guardados como "Vista" (UC-S12 A2)
+model ReportView {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  reportKey      String
+  name           String
+  filters        Json
+  /// Visível aos restantes utilizadores da Organização
+  shared         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([organizationId, reportKey])
+  @@map("report_views")
+}
+
+model ReportFavorite {
+  userId    String   @db.Uuid
+  reportKey String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([userId, reportKey])
+  @@map("report_favorites")
+}
+
+enum ReportFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum ReportFormat {
+  PDF
+  XLSX
+  CSV
+}
+
+/// Agendamento de relatório enviado por email (UC-S12 A1)
+model ReportSchedule {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  /// Dono do agendamento: o relatório é gerado com a visibilidade dele
+  userId         String          @db.Uuid
+  reportKey      String
+  name           String
+  filters        Json
+  format         ReportFormat    @default(PDF)
+  frequency      ReportFrequency
+  /// 1 = segunda … 7 = domingo (WEEKLY)
+  dayOfWeek      Int?
+  /// 1–28 (MONTHLY)
+  dayOfMonth     Int?
+  /// Hora local (0–23, fuso APP_TIMEZONE)
+  hour           Int             @default(8)
+  /// Destinatários internos (ids de utilizadores da Organização)
+  recipientIds   String[]        @db.Uuid
+  active         Boolean         @default(true)
+  nextRunAt      DateTime?
+  lastRunAt      DateTime?
+  lastStatus     String?
+  lastError      String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([active, nextRunAt])
+  @@index([organizationId])
+  @@map("report_schedules")
+}
