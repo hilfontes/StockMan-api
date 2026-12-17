@@ -248,34 +248,38 @@ model Organization {
 }
 
 model BusinessUnit {
-  id                               String       @id @default(uuid()) @db.Uuid
-  organizationId                   String       @db.Uuid
-  code                             String
-  name                             String
-  nif                              String?
-  address                          String?
-  province                         String?
-  municipality                     String?
-  phone                            String?
-  email                            String?
-  managerUserId                    String?      @db.Uuid
-  currency                         String       @default("AOA")
-  requiresInternalTransferApproval Boolean      @default(true)
-  blindReceiving                   Boolean      @default(false)
-  allowSelfApproval                Boolean      @default(false)
-  costVarianceAlertPct             Int          @default(10)
-  minShelfLifeDays                 Int          @default(30)
-  transitAlertDays                 Int          @default(3)
+  id                                 String       @id @default(uuid()) @db.Uuid
+  organizationId                     String       @db.Uuid
+  code                               String
+  name                               String
+  nif                                String?
+  address                            String?
+  province                           String?
+  municipality                       String?
+  phone                              String?
+  email                              String?
+  managerUserId                      String?      @db.Uuid
+  currency                           String       @default("AOA")
+  requiresInternalTransferApproval   Boolean      @default(true)
+  blindReceiving                     Boolean      @default(false)
+  allowSelfApproval                  Boolean      @default(false)
+  /// UC-T09 2.2: gestores de outros pontos veem a quantidade em stock dos pontos desta UN nas requisições
+  requisitionStockVisible            Boolean      @default(false)
+  /// O mesmo, para os Operadores de outros pontos (independente da opção dos gestores)
+  requisitionStockVisibleToOperators Boolean      @default(false)
+  costVarianceAlertPct               Int          @default(10)
+  minShelfLifeDays                   Int          @default(30)
+  transitAlertDays                   Int          @default(3)
   // Fase 3 — UC-S08, UC-S09, UC-T10
-  adjustmentAutoApproveLimit       Decimal      @default(0) @db.Decimal(18, 2)
-  inventoryApprovalLimit           Decimal      @default(100000) @db.Decimal(18, 2)
-  inventoryTolerancePct            Int          @default(5)
-  returnApprovalLimit              Decimal      @default(100000) @db.Decimal(18, 2)
-  returnAutoApproveTransfers       Boolean      @default(true)
-  logoPath                         String?
-  status                           RecordStatus @default(ACTIVE)
-  createdAt                        DateTime     @default(now())
-  updatedAt                        DateTime     @updatedAt
+  adjustmentAutoApproveLimit         Decimal      @default(0) @db.Decimal(18, 2)
+  inventoryApprovalLimit             Decimal      @default(100000) @db.Decimal(18, 2)
+  inventoryTolerancePct              Int          @default(5)
+  returnApprovalLimit                Decimal      @default(100000) @db.Decimal(18, 2)
+  returnAutoApproveTransfers         Boolean      @default(true)
+  logoPath                           String?
+  status                             RecordStatus @default(ACTIVE)
+  createdAt                          DateTime     @default(now())
+  updatedAt                          DateTime     @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
   stockPoints  StockPoint[]

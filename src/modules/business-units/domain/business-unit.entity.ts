@@ -20,6 +20,10 @@ export interface BusinessUnitProps {
   blindReceiving: boolean;
   /** UC-T03 A5 — permite que o criador aprove a própria remessa (fica auditado). */
   allowSelfApproval: boolean;
+  /** UC-T09 2.2 — gestores de outros pontos veem a quantidade em stock dos pontos desta UN nas requisições. */
+  requisitionStockVisible: boolean;
+  /** UC-T09 2.2 — o mesmo para os Operadores de outros pontos. */
+  requisitionStockVisibleToOperators: boolean;
   /** UC-T08 4.1 / A2 — variação de custo (%) acima da qual a receção requer aprovação. */
   costVarianceAlertPct: number;
   /** UC-T08 4.2 — validade mínima aceitável (dias) na receção de fornecedor. */
@@ -45,7 +49,7 @@ export type BusinessUnitDetails = Partial<
   Pick<
     BusinessUnitProps,
     'name' | 'nif' | 'address' | 'province' | 'municipality' | 'phone' | 'email' | 'managerUserId' | 'currency' | 'requiresInternalTransferApproval'
-    | 'blindReceiving' | 'allowSelfApproval' | 'costVarianceAlertPct' | 'minShelfLifeDays' | 'transitAlertDays'
+    | 'blindReceiving' | 'allowSelfApproval' | 'requisitionStockVisible' | 'requisitionStockVisibleToOperators' | 'costVarianceAlertPct' | 'minShelfLifeDays' | 'transitAlertDays'
     | 'adjustmentAutoApproveLimit' | 'inventoryApprovalLimit' | 'inventoryTolerancePct' | 'returnApprovalLimit' | 'returnAutoApproveTransfers'
   >
 >;
@@ -74,6 +78,8 @@ export class BusinessUnit {
       requiresInternalTransferApproval: true,
       blindReceiving: false,
       allowSelfApproval: false,
+      requisitionStockVisible: false,
+      requisitionStockVisibleToOperators: false,
       costVarianceAlertPct: 10,
       minShelfLifeDays: 30,
       transitAlertDays: 3,
@@ -107,6 +113,10 @@ export class BusinessUnit {
     }
     if (changes.blindReceiving !== undefined) p.blindReceiving = changes.blindReceiving;
     if (changes.allowSelfApproval !== undefined) p.allowSelfApproval = changes.allowSelfApproval;
+    if (changes.requisitionStockVisible !== undefined) p.requisitionStockVisible = changes.requisitionStockVisible;
+    if (changes.requisitionStockVisibleToOperators !== undefined) {
+      p.requisitionStockVisibleToOperators = changes.requisitionStockVisibleToOperators;
+    }
     if (changes.costVarianceAlertPct !== undefined) p.costVarianceAlertPct = changes.costVarianceAlertPct;
     if (changes.minShelfLifeDays !== undefined) p.minShelfLifeDays = changes.minShelfLifeDays;
     if (changes.transitAlertDays !== undefined) p.transitAlertDays = changes.transitAlertDays;

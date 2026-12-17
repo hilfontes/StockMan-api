@@ -5,6 +5,7 @@ import {
   assertAction,
   availableActions,
   canSee,
+  canSeeSupplyingStock,
   closeBalance,
   isOpenForFulfilment,
   planFulfilment,
@@ -163,5 +164,33 @@ describe('UC-T09 — cálculo do atendimento', () => {
 
   it('A4 — nunca deixa o atendido negativo', () => {
     expect(revertFulfilment([line('l1', 10, 2)], new Map([['p-l1', 5]]))).toEqual([{ lineId: 'l1', fulfilledQty: 0 }]);
+  });
+});
+
+describe('UC-T09 2.2 — quantidade em stock no ponto fornecedor', () => {
+  const point = (managers: boolean, operators: boolean) => ({
+    id: 'sp-sup',
+    requisitionStockVisible: managers,
+    requisitionStockVisibleToOperators: operators,
+  });
+
+  it('gestor do ponto requisitante: só conta a opção dos gestores', () => {
+    const manager = viewer(actor('STOCK_MANAGER'), ['sp-req']);
+    expect(canSeeSupplyingStock(manager, point(false, true))).toBe(false);
+    expect(canSeeSupplyingStock(manager, point(true, false))).toBe(true);
+  });
+
+  it('operador do ponto requisitante: só conta a opção dos operadores', () => {
+    expect(canSeeSupplyingStock(requester, point(true, false))).toBe(false);
+    expect(canSeeSupplyingStock(requester, point(false, true))).toBe(true);
+  });
+
+  it('o Super Admin e quem tem acesso ao ponto fornecedor veem sempre', () => {
+    expect(canSeeSupplyingStock(viewer(actor('SUPER_ADMIN'), []), point(false, false))).toBe(true);
+    expect(canSeeSupplyingStock(supplier, point(false, false))).toBe(true);
+  });
+
+  it('o perfil de consulta sem acesso ao ponto nunca vê a quantidade', () => {
+    expect(canSeeSupplyingStock(viewer(actor('VIEWER'), ['sp-req']), point(true, true))).toBe(false);
   });
 });

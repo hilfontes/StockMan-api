@@ -1,5 +1,6 @@
 import { AuthContext, Role } from '@/shared/domain/auth-context';
 import { AccessDeniedError, BusinessRuleViolationError, InvalidDataError } from '@/shared/domain/errors/domain.error';
+import { StockVisibilitySettings, canSeeStockOfPoint } from '@/shared/domain/stock-visibility';
 
 /**
  * Regras puras das Requisições Internas (UC-T09). Sem base de dados.
@@ -102,6 +103,11 @@ export function sides(viewer: RequisitionViewer, r: Pick<RequisitionFacts, 'requ
 export function canSee(viewer: RequisitionViewer, r: Pick<RequisitionFacts, 'status' | 'requestingStockPointId' | 'supplyingStockPointId'>): boolean {
   if (viewer.accessiblePointIds.has(r.requestingStockPointId)) return true;
   return r.status !== 'DRAFT' && viewer.accessiblePointIds.has(r.supplyingStockPointId);
+}
+
+/** 2.2 — vê a quantidade em stock no ponto fornecedor (senão só Disponível/Indisponível). */
+export function canSeeSupplyingStock(viewer: RequisitionViewer, supplying: { id: string } & StockVisibilitySettings): boolean {
+  return canSeeStockOfPoint(viewer.actor, viewer.accessiblePointIds.has(supplying.id), supplying);
 }
 
 /** Ações disponíveis conforme estado, lado (requisitante/fornecedor) e perfil. */

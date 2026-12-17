@@ -11,6 +11,7 @@ import {
   SUPPLIER_ROLES,
   availableActions,
   canSee,
+  canSeeSupplyingStock,
   remainingOf,
   sides,
 } from '../domain/requisition-policy';
@@ -152,7 +153,7 @@ export class GetRequisitionUseCase {
     if (!data || !canSee(viewer, data.header)) throw new EntityNotFoundError('Requisição', id);
     const h = data.header;
     const productIds = data.lines.map((l) => l.productId);
-    const detailed = viewer.accessiblePointIds.has(h.supplyingStockPointId);
+    const detailed = canSeeSupplyingStock(viewer, data.supplying);
     const seesRequesting = viewer.accessiblePointIds.has(h.requestingStockPointId);
     const [supplying, requesting] = await Promise.all([
       this.repo.stockSnapshots(h.supplyingStockPointId, productIds),
@@ -186,7 +187,11 @@ export class GetRequisitionUseCase {
   }
 }
 
-export type RequisitionPointOption = PointRef & { accessible: boolean };
+export type RequisitionPointOption = PointRef & {
+  accessible: boolean;
+  /** Vê as quantidades em stock deste ponto ao requisitar (senão só Disponível/Indisponível). */
+  stockVisible: boolean;
+};
 
 /** Passo 2 — pontos requisitantes (acessíveis) e fornecedores (qualquer ponto ativo da Organização). */
 @Injectable()
@@ -208,6 +213,7 @@ export class RequisitionPointsUseCase {
       businessUnitCode: p.businessUnitCode,
       businessUnitName: p.businessUnitName,
       accessible: viewer.accessiblePointIds.has(p.id),
+      stockVisible: canSeeSupplyingStock(viewer, p),
     });
     return {
       requesting: REQUESTER_ROLES.includes(actor.role)
@@ -229,7 +235,7 @@ export interface RequisitionProductCandidate {
   requesting: StockSnapshot | null;
 }
 
-/** Passo 2.2/3 — pesquisa de produtos com a disponibilidade no fornecedor (detalhe só com acesso). */
+/** Passo 2.2/3 — pesquisa de produtos com a disponibilidade no fornecedor (detalhe conforme canSeeSupplyingStock). */
 @Injectable()
 export class RequisitionProductsUseCase {
   constructor(
@@ -245,7 +251,7 @@ export class RequisitionProductsUseCase {
     const seesRequesting = !!q.requestingStockPointId && viewer.accessiblePointIds.has(q.requestingStockPointId);
     const products = await this.repo.catalogCandidates(viewer.organizationId, { search: q.search, productIds: q.productIds });
     const ids = products.map((p) => p.id);
-    const detailed = viewer.accessiblePointIds.has(supplying.id);
+    const detailed = canSeeSupplyingStock(viewer, supplying);
     const [supplyingStock, requestingStock] = await Promise.all([
       this.repo.stockSnapshots(supplying.id, ids),
       seesRequesting ? this.repo.stockSnapshots(q.requestingStockPointId!, ids) : Promise.resolve(null),

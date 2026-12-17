@@ -125,6 +125,8 @@ function toDomain(r: BuRecord): BusinessUnit {
     requiresInternalTransferApproval: r.requiresInternalTransferApproval,
     blindReceiving: r.blindReceiving,
     allowSelfApproval: r.allowSelfApproval,
+    requisitionStockVisible: r.requisitionStockVisible,
+    requisitionStockVisibleToOperators: r.requisitionStockVisibleToOperators,
     costVarianceAlertPct: r.costVarianceAlertPct,
     minShelfLifeDays: r.minShelfLifeDays,
     transitAlertDays: r.transitAlertDays,

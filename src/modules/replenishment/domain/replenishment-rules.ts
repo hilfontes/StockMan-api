@@ -1,3 +1,5 @@
+import { StockVisibilitySettings } from '@/shared/domain/stock-visibility';
+
 import { suggestedReplenishment } from '@/modules/stock/domain/stock-status';
 
 /**
@@ -51,7 +53,7 @@ export function daysLeft(available: number, dailyConsumption: number): number | 
   return Math.max(available, 0) / dailyConsumption;
 }
 
-export interface OriginCandidate {
+export interface OriginCandidate extends StockVisibilitySettings {
   stockPointId: string;
   name: string;
   businessUnitId: string;

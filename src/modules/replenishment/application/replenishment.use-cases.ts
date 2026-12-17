@@ -3,6 +3,7 @@ import { Paginated, paginate } from '@/shared/application/dtos/pagination.dto';
 import { IStockPointScope, STOCK_POINT_SCOPE } from '@/shared/application/ports/stock-point-scope.port';
 import { AccessPolicy } from '@/shared/domain/access-policy';
 import { AuthContext } from '@/shared/domain/auth-context';
+import { canSeeStockOfPoint } from '@/shared/domain/stock-visibility';
 import { AlertKpis, AlertRow, IReplenishmentRepository, REPLENISHMENT_REPOSITORY } from '../domain/replenishment-repository.interface';
 import { SuggestedOrigin, chooseSuggestedOrigin, suggestedQuantity } from '../domain/replenishment-rules';
 import { ListAlertsQueryDto } from './replenishment.dtos';
@@ -11,7 +12,8 @@ export type AlertItem = Omit<AlertRow, 'product'> & {
   product: Omit<AlertRow['product'], 'packagingFactors'> & { packagingFactor: number | null };
   suggestedQty: number;
   /** `accessible` = o utilizador pode criar uma remessa a partir deste ponto (acesso à origem). */
-  suggestedOrigin: SuggestedOrigin & { accessible: boolean };
+  /** O excedente vai a null quando o utilizador não pode ver o stock do ponto de origem. */
+  suggestedOrigin: Omit<SuggestedOrigin, 'surplus'> & { surplus: number | null; accessible: boolean };
 };
 
 export interface AlertListResult extends Paginated<AlertItem> {
@@ -57,6 +59,8 @@ export class ListReplenishmentAlertsUseCase {
         candidates: candidates.get(r.product.id) ?? [],
         preferredSupplier: r.product.preferredSupplier,
       });
+      const originAccessible = origin.kind === 'POINT' && accessible.has(origin.id);
+      const originPoint = candidates.get(r.product.id)?.find((c) => c.stockPointId === origin.id);
       return {
         ...r,
         product: { ...product, packagingFactor: factors.length ? Math.min(...factors) : null },
@@ -68,7 +72,11 @@ export class ListReplenishmentAlertsUseCase {
           maxStock: r.maxStock,
           packagingFactors,
         }),
-        suggestedOrigin: { ...origin, accessible: origin.kind === 'POINT' && accessible.has(origin.id) },
+        suggestedOrigin: {
+          ...origin,
+          surplus: canSeeStockOfPoint(actor, originAccessible, originPoint) ? origin.surplus : null,
+          accessible: originAccessible,
+        },
       };
     });
     return { ...paginate(items, list.total, q), kpis };

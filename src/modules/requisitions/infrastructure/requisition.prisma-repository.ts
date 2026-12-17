@@ -31,7 +31,7 @@ const POINT_SELECT = {
   status: true,
   canSendTransfers: true,
   canReceiveTransfers: true,
-  businessUnit: { select: { id: true, code: true, name: true, status: true } },
+  businessUnit: { select: { id: true, code: true, name: true, status: true, requisitionStockVisible: true, requisitionStockVisibleToOperators: true } },
 } satisfies Prisma.StockPointSelect;
 type PointRecord = Prisma.StockPointGetPayload<{ select: typeof POINT_SELECT }>;
 
@@ -652,6 +652,8 @@ function toPointInfo(p: PointRecord): PointInfo {
     businessUnitCode: p.businessUnit.code,
     businessUnitName: p.businessUnit.name,
     businessUnitActive: p.businessUnit.status === 'ACTIVE',
+    requisitionStockVisible: p.businessUnit.requisitionStockVisible,
+    requisitionStockVisibleToOperators: p.businessUnit.requisitionStockVisibleToOperators,
   };
 }
 

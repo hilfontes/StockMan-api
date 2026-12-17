@@ -8,7 +8,7 @@ import { IRequisitionRepository, REQUISITION_REPOSITORY, RequisitionState, Stock
 
 export type Viewer = RequisitionViewer & { organizationId: string };
 
-/** Disponibilidade no ponto fornecedor (2.2): detalhada só com acesso ao ponto. */
+/** Disponibilidade no ponto fornecedor (2.2): detalhada conforme canSeeSupplyingStock. */
 export type SupplyingAvailability =
   | { detailed: true; quantity: number; reserved: number; available: number; inStock: boolean }
   | { detailed: false; quantity: null; reserved: null; available: null; inStock: boolean };

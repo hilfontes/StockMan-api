@@ -9,6 +9,8 @@ const candidate = (over: Partial<OriginCandidate>): OriginCandidate => ({
   canSendTransfers: true,
   available: 0,
   minStock: 0,
+  requisitionStockVisible: false,
+  requisitionStockVisibleToOperators: false,
   ...over,
 });
 

@@ -1,10 +1,11 @@
+import { StockVisibilitySettings } from '@/shared/domain/stock-visibility';
 import { FulfilmentPlan, RequisitionFacts, RequisitionLineQty, RequisitionStatus, RequisitionTab } from './requisition-policy';
 
 export const REQUISITION_REPOSITORY = Symbol('IRequisitionRepository');
 
 export type Priority = 'NORMAL' | 'URGENT';
 
-export interface PointInfo {
+export interface PointInfo extends StockVisibilitySettings {
   id: string;
   code: string;
   name: string;

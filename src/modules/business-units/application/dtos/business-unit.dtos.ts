@@ -15,6 +15,10 @@ export class UpdateBusinessUnitDto {
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() requiresInternalTransferApproval?: boolean;
   @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() blindReceiving?: boolean;
   @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() allowSelfApproval?: boolean;
+  @ApiPropertyOptional({ default: false, description: 'UC-T09 2.2 — gestores de outros pontos veem a quantidade em stock dos pontos desta UN nas requisições' })
+  @IsOptional() @IsBoolean() requisitionStockVisible?: boolean;
+  @ApiPropertyOptional({ default: false, description: 'UC-T09 2.2 — o mesmo para os Operadores de outros pontos' })
+  @IsOptional() @IsBoolean() requisitionStockVisibleToOperators?: boolean;
   @ApiPropertyOptional({ default: 10 }) @IsOptional() @IsInt() @Min(0) @Max(1000) costVarianceAlertPct?: number;
   @ApiPropertyOptional({ default: 30 }) @IsOptional() @IsInt() @Min(0) @Max(3650) minShelfLifeDays?: number;
   @ApiPropertyOptional({ default: 3 }) @IsOptional() @IsInt() @Min(1) @Max(365) transitAlertDays?: number;
@@ -55,6 +59,8 @@ export class BusinessUnitResponseDto {
   @ApiProperty() requiresInternalTransferApproval: boolean;
   @ApiProperty() blindReceiving: boolean;
   @ApiProperty() allowSelfApproval: boolean;
+  @ApiProperty() requisitionStockVisible: boolean;
+  @ApiProperty() requisitionStockVisibleToOperators: boolean;
   @ApiProperty() costVarianceAlertPct: number;
   @ApiProperty() minShelfLifeDays: number;
   @ApiProperty() transitAlertDays: number;

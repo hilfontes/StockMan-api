@@ -209,10 +209,11 @@ export class ReplenishmentPrismaRepository implements IReplenishmentRepository {
     if (!productIds.length) return map;
     // Só pontos da mesma Organização (regra 7.12), ativos, de UN ativas e que podem enviar remessas.
     const rows = await this.prisma.$queryRaw<
-      { product_id: string; stock_point_id: string; name: string; business_unit_id: string; business_unit_name: string; available: number; min_stock: number }[]
+      { product_id: string; stock_point_id: string; name: string; business_unit_id: string; business_unit_name: string; available: number; min_stock: number; stock_visible: boolean; stock_visible_operators: boolean }[]
     >`
       SELECT sb."productId" AS product_id, sb."stockPointId" AS stock_point_id, sp.name,
-             bu.id AS business_unit_id, bu.name AS business_unit_name,
+             bu.id AS business_unit_id, bu.name AS business_unit_name, bu."requisitionStockVisible" AS stock_visible,
+             bu."requisitionStockVisibleToOperators" AS stock_visible_operators,
              (sb.quantity - sb.reserved)::float8 AS available,
              COALESCE(sb."minStock", p."defaultMinStock")::float8 AS min_stock
       FROM stock_balances sb
@@ -234,6 +235,8 @@ export class ReplenishmentPrismaRepository implements IReplenishmentRepository {
         canSendTransfers: true,
         available: r.available,
         minStock: r.min_stock,
+        requisitionStockVisible: r.stock_visible,
+        requisitionStockVisibleToOperators: r.stock_visible_operators,
       });
       map.set(r.product_id, list);
     }
