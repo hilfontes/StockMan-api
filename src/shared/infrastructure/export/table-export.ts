@@ -230,8 +230,98 @@ function getPrinter(): PdfPrinter {
   return printer;
 }
 
+const isNumeric = (c: ExportColumn): boolean => ['integer', 'number', 'money', 'percent'].includes(c.type ?? 'text');
+
+/** A4 em pontos e margens laterais do PDF */
+const PAGE_WIDTH = { portrait: 595.28, landscape: 841.89 } as const;
+const PAGE_SIDE_MARGIN = 28;
+/** Espaço interior de cada célula (pdfmake: 4 pt à esquerda + 4 pt à direita) */
+const CELL_PADDING = 8;
+/** Largura média de um carácter em Roboto, em múltiplos do tamanho da letra (por excesso) */
+const CHAR_EM = 0.56;
+const HEADER_CHAR_EM = 0.62;
+/** Mínimo de uma coluna de texto, que pode quebrar linha */
+const MIN_TEXT_WIDTH = 34;
+const MAX_TEXT_MIN_WIDTH = 90;
+/** Linhas analisadas para medir o conteúdo (o resto segue as mesmas larguras) */
+const MEASURED_ROWS = 500;
+
+export interface PdfLayout {
+  /** Tamanho da letra do corpo da tabela */
+  fontSize: number;
+  /** Largura de cada coluna em pontos, sem o espaço interior das células */
+  widths: number[];
+}
+
+/**
+ * Larguras das colunas do PDF, sempre dentro da área útil da página.
+ * Números e datas não quebram linha: ficam com a largura do valor mais comprido (ou da palavra
+ * mais comprida do título). O texto partilha o espaço que sobra, na proporção de `width`
+ * (por omissão 1), e quebra linha. Se não couber, reduz a letra e, no limite, encolhe tudo
+ * na proporção.
+ */
+export function pdfLayout(table: ExportTable, orientation: 'portrait' | 'landscape'): PdfLayout {
+  const n = table.columns.length;
+  const available = PAGE_WIDTH[orientation] - 2 * PAGE_SIDE_MARGIN - n * CELL_PADDING;
+  const sample = table.rows.slice(0, MEASURED_ROWS);
+  const longestWord = (text: string): number => Math.max(0, ...text.split(/[\s\-/]+/).map((w) => w.length));
+  const measured = table.columns.map((c) => {
+    const values = sample.map((r) => formatCell(c, r[c.key], table));
+    if (table.totals) values.push(formatCell(c, table.totals[c.key], table));
+    return {
+      fixed: isNumeric(c) || c.type === 'date' || c.type === 'datetime',
+      value: Math.max(0, ...values.map((v) => v.length)),
+      word: Math.max(0, ...values.map(longestWord)),
+      header: longestWord(headerLabel(c, table.currency)),
+    };
+  });
+
+  const attempt = (fontSize: number): number[] | null => {
+    const fixedWidth = (m: (typeof measured)[number]) => Math.max(m.value * CHAR_EM, m.header * HEADER_CHAR_EM) * fontSize + 1;
+    const textMin = (m: (typeof measured)[number]) =>
+      Math.min(MAX_TEXT_MIN_WIDTH, Math.max(MIN_TEXT_WIDTH, Math.max(m.word * CHAR_EM, m.header * HEADER_CHAR_EM) * fontSize + 1));
+    const widths = measured.map((m) => (m.fixed ? fixedWidth(m) : 0));
+    const text = table.columns.map((c, i) => ({ i, weight: c.width ?? 1, min: textMin(measured[i]) })).filter(({ i }) => !measured[i].fixed);
+    let free = available - widths.reduce((s, w) => s + w, 0);
+    if (free < text.reduce((s, t) => s + t.min, 0)) return null;
+    // Reparte o espaço livre pelo texto; quem ficar abaixo do mínimo fica com o mínimo e sai da partilha
+    let open = text;
+    for (;;) {
+      const weight = open.reduce((s, t) => s + t.weight, 0);
+      const below = open.filter((t) => (free * t.weight) / weight < t.min);
+      if (!below.length) {
+        for (const t of open) widths[t.i] = (free * t.weight) / weight;
+        break;
+      }
+      for (const t of below) {
+        widths[t.i] = t.min;
+        free -= t.min;
+      }
+      open = open.filter((t) => !below.includes(t));
+      if (!open.length) break;
+    }
+    // Sobra espaço (só números e datas): distribui pelas colunas fixas
+    const used = widths.reduce((s, w) => s + w, 0);
+    if (!text.length && used < available) return widths.map((w) => (w * available) / used);
+    return widths;
+  };
+
+  const base = n > 10 ? 7 : 8;
+  for (const fontSize of [base, base - 0.5, base - 1, base - 1.5]) {
+    const widths = attempt(fontSize);
+    if (widths) return { fontSize, widths };
+  }
+  // Não cabe nem com letra pequena: encolhe tudo na proporção (o texto quebra linha)
+  const fontSize = base - 1.5;
+  const wanted = measured.map((m, i) =>
+    m.fixed ? Math.max(m.value * CHAR_EM, m.header * HEADER_CHAR_EM) * fontSize + 1 : (table.columns[i].width ?? 1) * MIN_TEXT_WIDTH,
+  );
+  const total = wanted.reduce((s, w) => s + w, 0);
+  return { fontSize, widths: wanted.map((w) => (w * available) / total) };
+}
+
 export function toPdf(table: ExportTable): Promise<Buffer> {
-  const numeric = (c: ExportColumn) => ['integer', 'number', 'money', 'percent'].includes(c.type ?? 'text');
+  const numeric = isNumeric;
   const head: TableCell[] = table.columns.map((c) => ({
     text: headerLabel(c, table.currency),
     style: 'th',
@@ -250,9 +340,8 @@ export function toPdf(table: ExportTable): Promise<Buffer> {
       })),
     );
   }
-  const totalWeight = table.columns.reduce((s, c) => s + (c.width ?? 0), 0);
-  const widths = table.columns.map((c) => (totalWeight > 0 && c.width ? `${((c.width / totalWeight) * 100).toFixed(2)}%` : '*'));
   const orientation = table.orientation ?? (table.columns.length > 6 ? 'landscape' : 'portrait');
+  const { widths, fontSize } = pdfLayout(table, orientation);
 
   const content: Content[] = [
     { text: table.title, style: 'title' },
@@ -288,7 +377,7 @@ export function toPdf(table: ExportTable): Promise<Buffer> {
     pageOrientation: orientation,
     pageMargins: [28, 32, 28, 36],
     info: { title: table.title, creator: 'StockMan', producer: 'StockMan' },
-    defaultStyle: { font: 'Roboto', fontSize: table.columns.length > 10 ? 7 : 8, color: '#0F172A' },
+    defaultStyle: { font: 'Roboto', fontSize, color: '#0F172A' },
     styles: {
       title: { fontSize: 15, bold: true, color: '#1E3A8A', margin: [0, 0, 0, 2] },
       subtitle: { fontSize: 10, color: '#475569', margin: [0, 0, 0, 6] },
