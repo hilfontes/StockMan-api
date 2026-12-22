@@ -32,6 +32,10 @@ export class UpdateBusinessUnitDto {
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) returnApprovalLimit?: number;
   @ApiPropertyOptional({ default: true, description: 'UC-T10 — retorno à origem por dano ou engano dispensa aprovação' })
   @IsOptional() @IsBoolean() returnAutoApproveTransfers?: boolean;
+  @ApiPropertyOptional({ default: 14, description: 'UC-S16 — IVA (%) nas vendas quando o produto não tem taxa própria' })
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) saleTaxRate?: number;
+  @ApiPropertyOptional({ default: true, description: 'UC-S16 — os preços de venda já incluem IVA' })
+  @IsOptional() @IsBoolean() salePricesIncludeTax?: boolean;
 }
 
 export class CreateBusinessUnitDto extends UpdateBusinessUnitDto {
@@ -69,6 +73,8 @@ export class BusinessUnitResponseDto {
   @ApiProperty() inventoryTolerancePct: number;
   @ApiProperty() returnApprovalLimit: number;
   @ApiProperty() returnAutoApproveTransfers: boolean;
+  @ApiProperty() saleTaxRate: number;
+  @ApiProperty() salePricesIncludeTax: boolean;
   @ApiProperty() status: string;
   @ApiProperty() createdAt: Date;
 }

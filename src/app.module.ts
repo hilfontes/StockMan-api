@@ -5,6 +5,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { envValidationSchema } from './config/env.validation';
 import { AdjustmentsModule } from './modules/adjustments/adjustments.module';
+import { SalesModule } from './modules/sales/sales.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -46,6 +47,7 @@ import { SharedModule } from './shared/shared.module';
     // Fase 3
     InventoriesModule,
     AdjustmentsModule,
+    SalesModule,
     ExpiryModule,
     ReplenishmentModule,
     RequisitionsModule,

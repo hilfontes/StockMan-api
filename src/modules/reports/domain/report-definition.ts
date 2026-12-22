@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { Role } from '@/shared/domain/auth-context';
+import type { Permission, Role } from '@/shared/domain/auth-context';
 import type { ExportColumnType } from '@/shared/infrastructure/export/table-export';
 
 /**
@@ -174,5 +174,7 @@ export interface ReportDefinition {
   filters: ReportFilterSpec;
   /** Perfis com acesso (por omissão todos os perfis de Organização; o Operador vê só os seus pontos) */
   roles?: Role[];
+  /** Permissão adicional exigida (o Super Admin tem sempre acesso), ex.: SELL nos relatórios de vendas */
+  permission?: Permission;
   run(ctx: ReportRunContext): Promise<ReportResult>;
 }

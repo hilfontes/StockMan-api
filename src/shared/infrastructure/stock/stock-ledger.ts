@@ -248,10 +248,10 @@ export function round(n: number): number {
 }
 
 /** Prefixos de numeração (00-visao-geral 7.4). */
-export type DocumentPrefix = 'REM' | 'REC' | 'INV' | 'AJS' | 'REQ' | 'DEV';
+export type DocumentPrefix = 'REM' | 'REC' | 'INV' | 'AJS' | 'REQ' | 'DEV' | 'VD';
 
 /** Tipos de documento usados em movimentos (documentType) e na linha temporal (DocumentEvent). */
-export type DocumentKind = 'TRANSFER' | 'SUPPLIER_RECEIPT' | 'INVENTORY' | 'ADJUSTMENT' | 'REQUISITION' | 'SUPPLIER_RETURN';
+export type DocumentKind = 'TRANSFER' | 'SUPPLIER_RECEIPT' | 'INVENTORY' | 'ADJUSTMENT' | 'REQUISITION' | 'SUPPLIER_RETURN' | 'SALE';
 
 /**
  * Numeração sequencial por UN e ano (UC-T02 7): <PREFIXO>-<UN>-<ANO>-<SEQ 6 dígitos>.

@@ -8,7 +8,7 @@ export const ROLES = [
 ] as const;
 export type Role = (typeof ROLES)[number];
 
-export const PERMISSIONS = ['MANAGE_CATALOG', 'APPROVE_ADJUSTMENTS', 'VIEW_ALL_BUSINESS_UNITS'] as const;
+export const PERMISSIONS = ['MANAGE_CATALOG', 'APPROVE_ADJUSTMENTS', 'VIEW_ALL_BUSINESS_UNITS', 'SELL'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 export const RECORD_STATUSES = ['ACTIVE', 'INACTIVE'] as const;

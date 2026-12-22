@@ -40,6 +40,10 @@ export interface BusinessUnitProps {
   returnApprovalLimit: number;
   /** UC-T10 Retorno 3 — retorno à origem por "Danificado"/"Enviado por engano" dispensa aprovação. */
   returnAutoApproveTransfers: boolean;
+  /** UC-S16 — taxa de IVA por omissão nas vendas (%), quando o produto não tem a sua. */
+  saleTaxRate: number;
+  /** UC-S16 — os preços de venda já incluem o IVA. */
+  salePricesIncludeTax: boolean;
   status: RecordStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -51,6 +55,7 @@ export type BusinessUnitDetails = Partial<
     'name' | 'nif' | 'address' | 'province' | 'municipality' | 'phone' | 'email' | 'managerUserId' | 'currency' | 'requiresInternalTransferApproval'
     | 'blindReceiving' | 'allowSelfApproval' | 'requisitionStockVisible' | 'requisitionStockVisibleToOperators' | 'costVarianceAlertPct' | 'minShelfLifeDays' | 'transitAlertDays'
     | 'adjustmentAutoApproveLimit' | 'inventoryApprovalLimit' | 'inventoryTolerancePct' | 'returnApprovalLimit' | 'returnAutoApproveTransfers'
+    | 'saleTaxRate' | 'salePricesIncludeTax'
   >
 >;
 
@@ -88,6 +93,8 @@ export class BusinessUnit {
       inventoryTolerancePct: 5,
       returnApprovalLimit: 100000,
       returnAutoApproveTransfers: true,
+      saleTaxRate: 14,
+      salePricesIncludeTax: true,
       status: 'ACTIVE',
       createdAt: now,
       updatedAt: now,
@@ -124,6 +131,8 @@ export class BusinessUnit {
       if (changes[key] !== undefined) p[key] = changes[key];
     }
     if (changes.returnAutoApproveTransfers !== undefined) p.returnAutoApproveTransfers = changes.returnAutoApproveTransfers;
+    if (changes.saleTaxRate !== undefined) p.saleTaxRate = changes.saleTaxRate;
+    if (changes.salePricesIncludeTax !== undefined) p.salePricesIncludeTax = changes.salePricesIncludeTax;
     p.updatedAt = new Date();
   }
 

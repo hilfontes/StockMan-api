@@ -29,7 +29,7 @@ import {
 type BaseFilter = Omit<StockQueryFilter, 'tab' | 'sort' | 'order' | 'page' | 'pageSize'>;
 
 /** Tipos de saída que contam como consumo (remessas expedidas + ajustes de quebra/consumo). */
-const CONSUMPTION_TYPES = Prisma.raw(`('TRANSFER_SHIPMENT','ADJUSTMENT')`);
+const CONSUMPTION_TYPES = Prisma.raw(`('TRANSFER_SHIPMENT','ADJUSTMENT','SALE')`);
 const WINDOW = Prisma.raw(`INTERVAL '${CONSUMPTION_WINDOW_DAYS} days'`);
 const DIVISOR = Prisma.raw(`${CONSUMPTION_WINDOW_DAYS}.0`);
 

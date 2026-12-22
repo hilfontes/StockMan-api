@@ -124,7 +124,8 @@ export class ReportsService {
 
   canAccess(actor: AuthContext, def: ReportDefinition): boolean {
     if (!actor.organizationId) return false;
-    return (def.roles ?? ORGANIZATION_ROLES).includes(actor.role);
+    if (!(def.roles ?? ORGANIZATION_ROLES).includes(actor.role)) return false;
+    return !def.permission || actor.role === 'SUPER_ADMIN' || actor.permissions.includes(def.permission);
   }
 
   /** Definição visível ao utilizador (404 se não existir; 403 sem acesso). */

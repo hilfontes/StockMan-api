@@ -123,6 +123,9 @@ export class User {
     if (p.permissions.includes('VIEW_ALL_BUSINESS_UNITS') && p.role !== 'VIEWER') {
       throw new InvalidUserScopeError('"Ver todas as UN" aplica-se apenas ao perfil Consulta');
     }
+    if (p.permissions.includes('SELL') && p.role === 'VIEWER') {
+      throw new InvalidUserScopeError('"Vender" não se aplica ao perfil Consulta');
+    }
   }
 
   private static validName(name: string): string {

@@ -92,6 +92,8 @@ export const MOVEMENT_TYPE_LABELS: Record<string, string> = {
   INVENTORY_ADJUSTMENT: 'Ajuste de Inventário',
   ADJUSTMENT: 'Ajuste / Quebra',
   SUPPLIER_RETURN: 'Devolução a Fornecedor',
+  SALE: 'Venda',
+  SALE_CANCELLATION: 'Anulação de Venda',
   RETURN_RECEIPT: 'Devolução Recebida',
   REVERSAL: 'Estorno',
 };
@@ -112,6 +114,7 @@ const DOCUMENT_ROUTES: Record<string, string> = {
   INVENTORY: '/inventario',
   ADJUSTMENT: '/ajustes',
   SUPPLIER_RETURN: '/devolucoes',
+  SALE: '/vendas',
 };
 
 /** Ligação para o documento de origem de um movimento (mesma regra do UC-S10 no ecrã). */

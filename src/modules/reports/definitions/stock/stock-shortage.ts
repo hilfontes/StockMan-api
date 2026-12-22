@@ -26,7 +26,7 @@ interface Row {
 }
 
 const DAY_MS = 86_400_000;
-const CONSUMPTION_TYPES = Prisma.sql`('TRANSFER_SHIPMENT','ADJUSTMENT')`;
+const CONSUMPTION_TYPES = Prisma.sql`('TRANSFER_SHIPMENT','ADJUSTMENT','SALE')`;
 
 /** Dias inteiros decorridos desde `since` (null quando desconhecido). */
 export function daysSince(since: Date | null, now: Date): number | null {

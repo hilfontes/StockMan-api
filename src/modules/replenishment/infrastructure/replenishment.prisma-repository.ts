@@ -7,7 +7,7 @@ import { AlertFilter, AlertKpis, AlertRow, IReplenishmentRepository } from '../d
 import { AlertDocumentType, AlertLevel, OpenAlertStatus, OriginCandidate } from '../domain/replenishment-rules';
 
 /** Mesmo cálculo de consumo do módulo de stock (UC-S06/UC-S07): saídas por remessa e ajuste, 30 dias. */
-const CONSUMPTION_TYPES = Prisma.raw(`('TRANSFER_SHIPMENT','ADJUSTMENT')`);
+const CONSUMPTION_TYPES = Prisma.raw(`('TRANSFER_SHIPMENT','ADJUSTMENT','SALE')`);
 const WINDOW = Prisma.raw(`INTERVAL '${CONSUMPTION_WINDOW_DAYS} days'`);
 const DIVISOR = Prisma.raw(`${CONSUMPTION_WINDOW_DAYS}.0`);
 

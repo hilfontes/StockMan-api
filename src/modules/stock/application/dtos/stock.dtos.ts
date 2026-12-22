@@ -78,6 +78,8 @@ const MOVEMENT_TYPES = [
   'ADJUSTMENT',
   'SUPPLIER_RETURN',
   'RETURN_RECEIPT',
+  'SALE',
+  'SALE_CANCELLATION',
   'REVERSAL',
 ] as const;
 

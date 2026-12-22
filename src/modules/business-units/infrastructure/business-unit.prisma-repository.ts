@@ -135,6 +135,8 @@ function toDomain(r: BuRecord): BusinessUnit {
     inventoryTolerancePct: r.inventoryTolerancePct,
     returnApprovalLimit: Number(r.returnApprovalLimit),
     returnAutoApproveTransfers: r.returnAutoApproveTransfers,
+    saleTaxRate: Number(r.saleTaxRate),
+    salePricesIncludeTax: r.salePricesIncludeTax,
     status: r.status,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,

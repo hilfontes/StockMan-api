@@ -57,6 +57,8 @@ enum MovementType {
   SUPPLIER_RETURN
   RETURN_RECEIPT
   REVERSAL
+  SALE
+  SALE_CANCELLATION
 }
 
 enum TransferStatus {
@@ -276,6 +278,10 @@ model BusinessUnit {
   inventoryTolerancePct              Int          @default(5)
   returnApprovalLimit                Decimal      @default(100000) @db.Decimal(18, 2)
   returnAutoApproveTransfers         Boolean      @default(true)
+  /// UC-S13 — taxa de IVA por omissão nas vendas (quando o produto não tem taxa própria)
+  saleTaxRate                        Decimal      @default(14) @db.Decimal(5, 2)
+  /// UC-S13 — os preços de venda já incluem o IVA
+  salePricesIncludeTax               Boolean      @default(true)
   logoPath                           String?
   status                             RecordStatus @default(ACTIVE)
   createdAt                          DateTime     @default(now())
@@ -326,6 +332,7 @@ model StockPoint {
   requisitionsOut Requisition[]     @relation("RequisitionRequesting")
   requisitionsIn  Requisition[]     @relation("RequisitionSupplying")
   supplierReturns SupplierReturn[]
+  sales           Sale[]
 
   @@unique([businessUnitId, code])
   @@index([organizationId])
@@ -511,6 +518,7 @@ model Product {
   adjustmentLines   AdjustmentLine[]
   requisitionLines  RequisitionLine[]
   returnLines       SupplierReturnLine[]
+  saleLines         SaleLine[]
 
   @@unique([organizationId, sku])
   @@index([organizationId, categoryId])
@@ -1139,6 +1147,85 @@ model SupplierReturnLine {
 }
 
 // Histórico (linha temporal) de documentos: remessas e receções (UC-T01 A1.3)
+// ─── Vendas (UC-S13) ──────────────────────────────────────────────────────────
+// Registo de vendas com saída de stock. Não é fatura: a fatura fiscal é emitida no
+// programa certificado pela AGT e o seu número pode ser registado na venda.
+
+enum SaleStatus {
+  ISSUED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+  OTHER
+}
+
+model Sale {
+  id                   String        @id @default(uuid()) @db.Uuid
+  organizationId       String        @db.Uuid
+  businessUnitId       String        @db.Uuid
+  stockPointId         String        @db.Uuid
+  number               String
+  status               SaleStatus    @default(ISSUED)
+  customerName         String
+  customerNif          String?
+  customerPhone        String?
+  paymentMethod        PaymentMethod
+  /// Regra de IVA usada no cálculo (cópia da UN no momento da venda)
+  pricesIncludeTax     Boolean
+  /// Base tributável: total sem IVA, depois dos descontos
+  netTotal             Decimal       @db.Decimal(18, 2)
+  discountTotal        Decimal       @db.Decimal(18, 2)
+  taxTotal             Decimal       @db.Decimal(18, 2)
+  total                Decimal       @db.Decimal(18, 2)
+  /// Custo das mercadorias vendidas (quantidade × custo unitário no momento da venda)
+  costTotal            Decimal       @db.Decimal(18, 2)
+  notes                String?
+  /// Número da fatura emitida no programa certificado
+  fiscalDocumentNumber String?
+  createdById          String        @db.Uuid
+  cancelledById        String?       @db.Uuid
+  cancelledAt          DateTime?
+  cancellationReason   String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  stockPoint StockPoint @relation(fields: [stockPointId], references: [id])
+  lines      SaleLine[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, stockPointId, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("sales")
+}
+
+model SaleLine {
+  id          String  @id @default(uuid()) @db.Uuid
+  saleId      String  @db.Uuid
+  lineNo      Int     @default(0)
+  productId   String  @db.Uuid
+  quantity    Decimal @db.Decimal(18, 3)
+  /// Preço unitário tal como indicado (com ou sem IVA, conforme Sale.pricesIncludeTax)
+  unitPrice   Decimal @db.Decimal(18, 4)
+  discountPct Decimal @default(0) @db.Decimal(5, 2)
+  taxRate     Decimal @db.Decimal(5, 2)
+  discount    Decimal @db.Decimal(18, 2)
+  netAmount   Decimal @db.Decimal(18, 2)
+  taxAmount   Decimal @db.Decimal(18, 2)
+  total       Decimal @db.Decimal(18, 2)
+  unitCost    Decimal @db.Decimal(18, 4)
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([saleId])
+  @@index([productId])
+  @@map("sale_lines")
+}
+
 model DocumentEvent {
   id             String   @id @default(uuid()) @db.Uuid
   organizationId String   @db.Uuid

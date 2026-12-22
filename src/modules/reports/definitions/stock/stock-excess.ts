@@ -22,7 +22,7 @@ interface Row {
   idle_days: number | null;
 }
 
-const CONSUMPTION_TYPES = Prisma.sql`('TRANSFER_SHIPMENT','ADJUSTMENT')`;
+const CONSUMPTION_TYPES = Prisma.sql`('TRANSFER_SHIPMENT','ADJUSTMENT','SALE')`;
 
 /** Motivos por que uma linha é excesso/stock parado (função pura). */
 export function excessReasons(
