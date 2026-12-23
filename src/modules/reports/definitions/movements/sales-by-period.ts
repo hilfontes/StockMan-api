@@ -14,13 +14,13 @@ interface Row {
   cost: number;
 }
 
-/** Vendas por Período (UC-S16): vendas registadas no StockMan (não anuladas), com IVA, custo e margem. */
+/** Vendas por Período (UC-S16): faturas emitidas no StockMan (não anuladas), com IVA, custo e margem. */
 export const salesByPeriodReport: ReportDefinition = {
   key: 'vendas-por-periodo',
   theme: 'MOVEMENTS',
   title: 'Vendas por Período',
   description:
-    'Vendas registadas e não anuladas: número de vendas, quantidades, valor sem IVA, IVA, total, custo das mercadorias e margem, por ponto, categoria, produto ou mês.',
+    'Faturas emitidas e não anuladas: número de faturas, quantidades, valor sem IVA, IVA, total, custo das mercadorias e margem, por ponto, categoria, produto ou mês.',
   permission: 'SELL',
   filters: {
     period: 'required',
@@ -145,7 +145,7 @@ export const salesByPeriodReport: ReportDefinition = {
         limit: 20,
       },
       notes: [
-        'Só vendas registadas no StockMan e não anuladas. Não substitui a faturação do programa certificado.',
+        'Só faturas emitidas no StockMan e não anuladas.',
         'Margem = valor sem IVA − custo das mercadorias (custo do produto no momento da venda).',
       ],
     };
