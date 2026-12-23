@@ -45,11 +45,6 @@ export class CancelSaleDto {
   @ApiProperty() @IsString() @MinLength(3) @MaxLength(500) reason: string;
 }
 
-export class FiscalDocumentDto {
-  @ApiPropertyOptional({ description: 'Número da fatura no programa certificado (vazio apaga)' })
-  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(60) fiscalDocumentNumber?: string;
-}
-
 export class SaleProductsQueryDto {
   @ApiProperty() @IsUUID() stockPointId: string;
   @ApiPropertyOptional() @IsOptional() @Transform(emptyToUndefined) @IsString() @MinLength(2) @MaxLength(100) search?: string;

@@ -254,9 +254,8 @@ const ACTIONS: Record<string, ActionDef> = {
   ADJUSTMENT_CANCELLED: A('Ajuste cancelado', 'DOCUMENTS', 'MEDIUM'),
   ADJUSTMENT_DELETED: A('Rascunho de ajuste eliminado', 'DOCUMENTS', 'MEDIUM'),
   // ── Vendas (UC-S16) ──
-  SALE_ISSUED: A('Venda registada', 'DOCUMENTS'),
-  SALE_CANCELLED: A('Venda anulada', 'DOCUMENTS', 'HIGH'),
-  SALE_FISCAL_DOCUMENT_SET: A('Fatura associada à venda', 'DOCUMENTS'),
+  SALE_ISSUED: A('Fatura emitida', 'DOCUMENTS'),
+  SALE_CANCELLED: A('Fatura anulada', 'DOCUMENTS', 'HIGH'),
   // ── Relatórios (UC-S12) ──
   REPORT_GENERATED: A('Relatório gerado', 'REPORTS'),
   REPORT_EXPORTED: A('Relatório exportado', 'REPORTS'),

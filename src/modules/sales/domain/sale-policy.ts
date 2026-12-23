@@ -1,9 +1,9 @@
 import { AuthContext, Role } from '@/shared/domain/auth-context';
 
 /**
- * UC-S16 — Vendas. Regista a venda de produtos num ponto de stock que vende, com saída
- * imediata de stock. Não é uma fatura: a fatura fiscal sai do programa certificado pela AGT
- * e o seu número pode ser associado à venda.
+ * UC-S16 — Vendas. Cada venda num ponto de stock que vende emite uma fatura (FT <ano>/<nº>,
+ * série da UN) e dá saída imediata do stock. O StockMan não é um programa de faturação
+ * certificado pela AGT e não comunica com nenhum.
  */
 export const SALE_STATUSES = ['ISSUED', 'CANCELLED'] as const;
 export type SaleStatus = (typeof SALE_STATUSES)[number];
@@ -14,7 +14,15 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const DEFAULT_CUSTOMER = 'Consumidor final';
 
-export type SaleAction = 'CANCEL' | 'SET_FISCAL_DOCUMENT';
+/** Série das faturas na tabela de sequências (uma por UN e por ano). */
+export const INVOICE_DOC_TYPE = 'FT';
+
+/** Número da fatura: FT 2026/000123. */
+export function invoiceNumber(year: number, sequence: number): string {
+  return `${INVOICE_DOC_TYPE} ${year}/${String(sequence).padStart(6, '0')}`;
+}
+
+export type SaleAction = 'CANCEL';
 
 const SELLER_ROLES: readonly Role[] = ['BU_ADMIN', 'STOCK_MANAGER', 'WAREHOUSE_OPERATOR'];
 const CANCEL_ROLES: readonly Role[] = ['SUPER_ADMIN', 'BU_ADMIN', 'STOCK_MANAGER'];
@@ -32,7 +40,7 @@ export function canCancelSales(actor: AuthContext): boolean {
 
 export function saleActions(actor: AuthContext, sale: { status: SaleStatus }): SaleAction[] {
   if (!canSell(actor) || sale.status !== 'ISSUED') return [];
-  return canCancelSales(actor) ? ['SET_FISCAL_DOCUMENT', 'CANCEL'] : ['SET_FISCAL_DOCUMENT'];
+  return canCancelSales(actor) ? ['CANCEL'] : [];
 }
 
 // ─── Cálculo ──────────────────────────────────────────────────────────────────

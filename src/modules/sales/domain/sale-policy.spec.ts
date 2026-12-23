@@ -1,5 +1,5 @@
 import { AuthContext, Permission, Role } from '@/shared/domain/auth-context';
-import { canCancelSales, canSell, lineAmounts, saleActions, saleTotals, taxRateFor } from './sale-policy';
+import { canCancelSales, canSell, invoiceNumber, lineAmounts, saleActions, saleTotals, taxRateFor } from './sale-policy';
 
 const actor = (role: Role, permissions: Permission[] = []): AuthContext => ({
   userId: 'u1',
@@ -28,8 +28,8 @@ describe('quem vende', () => {
     expect(canCancelSales(actor('WAREHOUSE_OPERATOR', ['SELL']))).toBe(false);
     expect(canCancelSales(actor('STOCK_MANAGER', ['SELL']))).toBe(true);
     expect(canCancelSales(actor('STOCK_MANAGER'))).toBe(false);
-    expect(saleActions(actor('WAREHOUSE_OPERATOR', ['SELL']), { status: 'ISSUED' })).toEqual(['SET_FISCAL_DOCUMENT']);
-    expect(saleActions(actor('STOCK_MANAGER', ['SELL']), { status: 'ISSUED' })).toEqual(['SET_FISCAL_DOCUMENT', 'CANCEL']);
+    expect(saleActions(actor('WAREHOUSE_OPERATOR', ['SELL']), { status: 'ISSUED' })).toEqual([]);
+    expect(saleActions(actor('STOCK_MANAGER', ['SELL']), { status: 'ISSUED' })).toEqual(['CANCEL']);
     expect(saleActions(actor('STOCK_MANAGER', ['SELL']), { status: 'CANCELLED' })).toEqual([]);
   });
 });
@@ -93,5 +93,12 @@ describe('valores da venda', () => {
     expect(taxRateFor(5, 14)).toBe(5);
     expect(taxRateFor(0, 14)).toBe(0);
     expect(taxRateFor(null, 14)).toBe(14);
+  });
+});
+
+describe('invoiceNumber', () => {
+  it('formata FT <ano>/<sequência com 6 algarismos>', () => {
+    expect(invoiceNumber(2026, 123)).toBe('FT 2026/000123');
+    expect(invoiceNumber(2027, 1)).toBe('FT 2027/000001');
   });
 });

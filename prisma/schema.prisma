@@ -1164,39 +1164,38 @@ enum PaymentMethod {
 }
 
 model Sale {
-  id                   String        @id @default(uuid()) @db.Uuid
-  organizationId       String        @db.Uuid
-  businessUnitId       String        @db.Uuid
-  stockPointId         String        @db.Uuid
-  number               String
-  status               SaleStatus    @default(ISSUED)
-  customerName         String
-  customerNif          String?
-  customerPhone        String?
-  paymentMethod        PaymentMethod
+  id                 String        @id @default(uuid()) @db.Uuid
+  organizationId     String        @db.Uuid
+  businessUnitId     String        @db.Uuid
+  stockPointId       String        @db.Uuid
+  /// Número da fatura: FT <ano>/<sequência>, série própria de cada UN (o emitente)
+  number             String
+  status             SaleStatus    @default(ISSUED)
+  customerName       String
+  customerNif        String?
+  customerPhone      String?
+  paymentMethod      PaymentMethod
   /// Regra de IVA usada no cálculo (cópia da UN no momento da venda)
-  pricesIncludeTax     Boolean
+  pricesIncludeTax   Boolean
   /// Base tributável: total sem IVA, depois dos descontos
-  netTotal             Decimal       @db.Decimal(18, 2)
-  discountTotal        Decimal       @db.Decimal(18, 2)
-  taxTotal             Decimal       @db.Decimal(18, 2)
-  total                Decimal       @db.Decimal(18, 2)
+  netTotal           Decimal       @db.Decimal(18, 2)
+  discountTotal      Decimal       @db.Decimal(18, 2)
+  taxTotal           Decimal       @db.Decimal(18, 2)
+  total              Decimal       @db.Decimal(18, 2)
   /// Custo das mercadorias vendidas (quantidade × custo unitário no momento da venda)
-  costTotal            Decimal       @db.Decimal(18, 2)
-  notes                String?
-  /// Número da fatura emitida no programa certificado
-  fiscalDocumentNumber String?
-  createdById          String        @db.Uuid
-  cancelledById        String?       @db.Uuid
-  cancelledAt          DateTime?
-  cancellationReason   String?
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
+  costTotal          Decimal       @db.Decimal(18, 2)
+  notes              String?
+  createdById        String        @db.Uuid
+  cancelledById      String?       @db.Uuid
+  cancelledAt        DateTime?
+  cancellationReason String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 
   stockPoint StockPoint @relation(fields: [stockPointId], references: [id])
   lines      SaleLine[]
 
-  @@unique([organizationId, number])
+  @@unique([businessUnitId, number])
   @@index([organizationId, stockPointId, createdAt])
   @@index([organizationId, createdAt])
   @@map("sales")

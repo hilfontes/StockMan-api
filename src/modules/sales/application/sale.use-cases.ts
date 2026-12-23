@@ -93,7 +93,7 @@ export class SaleUseCases {
     return { ...data, actions: saleActions(actor, data.sale), margin: r2(data.sale.netTotal - data.sale.costTotal) };
   }
 
-  /** Regista a venda e dá saída imediata do stock. */
+  /** Regista a venda: emite a fatura (FT <ano>/<nº>) e dá saída imediata do stock. */
   async create(actor: AuthContext, dto: CreateSaleDto): Promise<{ id: string; number: string }> {
     const organizationId = this.assertSeller(actor);
     const point = await this.sellablePoint(actor, organizationId, dto.stockPointId);
@@ -149,17 +149,8 @@ export class SaleUseCases {
   async cancel(actor: AuthContext, id: string, reason: string): Promise<void> {
     const sale = await this.get(actor, id);
     if (!canCancelSales(actor)) throw new AccessDeniedError('Só o Gestor de Stock, o Administrador da UN ou o Super Admin podem anular vendas');
-    if (sale.sale.status !== 'ISSUED') throw new InvalidDataError('A venda já está anulada');
+    if (sale.sale.status !== 'ISSUED') throw new InvalidDataError('A fatura já está anulada');
     await this.repo.cancel(sale.sale.organizationId, id, actor.userId, reason.trim());
     await this.log(actor, 'SALE_CANCELLED', id, { number: sale.sale.number, total: sale.sale.total, reason: reason.trim() });
-  }
-
-  /** Associa o número da fatura emitida no programa certificado. */
-  async setFiscalDocument(actor: AuthContext, id: string, fiscalDocumentNumber: string | undefined): Promise<void> {
-    const sale = await this.get(actor, id);
-    if (!sale.actions.includes('SET_FISCAL_DOCUMENT')) throw new InvalidDataError('Só é possível indicar a fatura em vendas não anuladas');
-    const value = fiscalDocumentNumber?.trim() || null;
-    await this.repo.setFiscalDocument(sale.sale.organizationId, id, actor.userId, value);
-    await this.log(actor, 'SALE_FISCAL_DOCUMENT_SET', id, { number: sale.sale.number, before: sale.sale.fiscalDocumentNumber, after: value });
   }
 }

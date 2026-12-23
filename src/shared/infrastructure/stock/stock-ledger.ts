@@ -248,7 +248,7 @@ export function round(n: number): number {
 }
 
 /** Prefixos de numeração (00-visao-geral 7.4). */
-export type DocumentPrefix = 'REM' | 'REC' | 'INV' | 'AJS' | 'REQ' | 'DEV' | 'VD';
+export type DocumentPrefix = 'REM' | 'REC' | 'INV' | 'AJS' | 'REQ' | 'DEV';
 
 /** Tipos de documento usados em movimentos (documentType) e na linha temporal (DocumentEvent). */
 export type DocumentKind = 'TRANSFER' | 'SUPPLIER_RECEIPT' | 'INVENTORY' | 'ADJUSTMENT' | 'REQUISITION' | 'SUPPLIER_RETURN' | 'SALE';

@@ -16,6 +16,10 @@ export interface SalePoint {
   businessUnitName: string;
   businessUnitNif: string | null;
   businessUnitAddress: string | null;
+  businessUnitPhone: string | null;
+  businessUnitEmail: string | null;
+  /** Nome da Organização (empresa) */
+  organizationName: string;
   taxRate: number;
   pricesIncludeTax: boolean;
 }
@@ -69,7 +73,6 @@ export interface SaleState {
   number: string;
   status: SaleStatus;
   total: number;
-  fiscalDocumentNumber: string | null;
 }
 
 type UserRef = { id: string; name: string } | null;
@@ -134,7 +137,6 @@ export interface SaleListRow {
   lineCount: number;
   taxTotal: number;
   total: number;
-  fiscalDocumentNumber: string | null;
   createdBy: { id: string; name: string };
 }
 
@@ -155,5 +157,4 @@ export interface ISaleRepository {
   create(cmd: CreateSaleCommand): Promise<{ id: string; number: string }>;
   /** Anula: devolve ao stock exatamente o que saiu (mesmos lotes e custos). */
   cancel(organizationId: string, id: string, actorId: string, reason: string): Promise<void>;
-  setFiscalDocument(organizationId: string, id: string, actorId: string, fiscalDocumentNumber: string | null): Promise<void>;
 }

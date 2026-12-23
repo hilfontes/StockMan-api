@@ -4,8 +4,8 @@ import { allocateFefo } from '@/modules/transfers/domain/transfer-stock-rules';
 import { DomainError, InvalidDataError } from '@/shared/domain/errors/domain.error';
 import { InsufficientStockError, StockShortfall } from '@/shared/domain/errors/stock.errors';
 import { PrismaService } from '@/shared/infrastructure/database/prisma.service';
-import { MovementInput, StockLedger, nextDocumentNumber, recordEvent, round } from '@/shared/infrastructure/stock/stock-ledger';
-import { SaleStatus } from '../domain/sale-policy';
+import { MovementInput, StockLedger, Tx, recordEvent, round } from '@/shared/infrastructure/stock/stock-ledger';
+import { INVOICE_DOC_TYPE, SaleStatus, invoiceNumber } from '../domain/sale-policy';
 import {
   CreateSaleCommand,
   ISaleRepository,
@@ -37,7 +37,8 @@ const POINT_SELECT = {
   sellable: true,
   address: true,
   phone: true,
-  businessUnit: { select: { id: true, code: true, name: true, nif: true, address: true, saleTaxRate: true, salePricesIncludeTax: true } },
+  businessUnit: { select: { id: true, code: true, name: true, nif: true, address: true, phone: true, email: true, saleTaxRate: true, salePricesIncludeTax: true } },
+  organization: { select: { name: true } },
 } satisfies Prisma.StockPointSelect;
 
 function toPoint(p: Prisma.StockPointGetPayload<{ select: typeof POINT_SELECT }>): SalePoint {
@@ -54,12 +55,15 @@ function toPoint(p: Prisma.StockPointGetPayload<{ select: typeof POINT_SELECT }>
     businessUnitName: p.businessUnit.name,
     businessUnitNif: p.businessUnit.nif,
     businessUnitAddress: p.businessUnit.address,
+    businessUnitPhone: p.businessUnit.phone,
+    businessUnitEmail: p.businessUnit.email,
+    organizationName: p.organization.name,
     taxRate: num(p.businessUnit.saleTaxRate),
     pricesIncludeTax: p.businessUnit.salePricesIncludeTax,
   };
 }
 
-function toState(s: { id: string; organizationId: string; stockPointId: string; number: string; status: SaleStatus; total: Prisma.Decimal; fiscalDocumentNumber: string | null }): SaleState {
+function toState(s: { id: string; organizationId: string; stockPointId: string; number: string; status: SaleStatus; total: Prisma.Decimal }): SaleState {
   return {
     id: s.id,
     organizationId: s.organizationId,
@@ -67,8 +71,19 @@ function toState(s: { id: string; organizationId: string; stockPointId: string; 
     number: s.number,
     status: s.status,
     total: num(s.total),
-    fiscalDocumentNumber: s.fiscalDocumentNumber,
   };
+}
+
+/** Próximo número da série de faturas da UN no ano (sem saltos: incrementado na mesma transação da venda). */
+async function nextInvoiceNumber(tx: Tx, organizationId: string, businessUnitId: string): Promise<string> {
+  const year = new Date().getFullYear();
+  const [row] = await tx.$queryRaw<{ lastValue: number }[]>`
+    INSERT INTO document_sequences ("organizationId", "businessUnitId", "docType", year, "lastValue")
+    VALUES (${organizationId}::uuid, ${businessUnitId}::uuid, ${INVOICE_DOC_TYPE}, ${year}, 1)
+    ON CONFLICT ("organizationId", "businessUnitId", "docType", year)
+    DO UPDATE SET "lastValue" = document_sequences."lastValue" + 1
+    RETURNING "lastValue"`;
+  return invoiceNumber(year, row!.lastValue);
 }
 
 @Injectable()
@@ -213,7 +228,6 @@ export class SalePrismaRepository implements ISaleRepository {
         { number: { contains: s, mode: 'insensitive' } },
         { customerName: { contains: s, mode: 'insensitive' } },
         { customerNif: { contains: s, mode: 'insensitive' } },
-        { fiscalDocumentNumber: { contains: s, mode: 'insensitive' } },
       ];
     }
     return where;
@@ -247,7 +261,6 @@ export class SalePrismaRepository implements ISaleRepository {
         lineCount: r._count.lines,
         taxTotal: num(r.taxTotal),
         total: num(r.total),
-        fiscalDocumentNumber: r.fiscalDocumentNumber,
         createdBy: users.find((u) => u.id === r.createdById) ?? { id: r.createdById, name: '—' },
       })),
     };
@@ -302,12 +315,7 @@ export class SalePrismaRepository implements ISaleRepository {
         }
         if (shortfalls.length) throw new InsufficientStockError(shortfalls, `Stock disponível insuficiente em ${shortfalls.length} produto(s). Reduza as quantidades.`);
 
-        const number = await nextDocumentNumber(tx, {
-          organizationId: cmd.organizationId,
-          businessUnitId: point.businessUnitId,
-          businessUnitCode: point.businessUnitCode,
-          docType: 'VD',
-        });
+        const number = await nextInvoiceNumber(tx, cmd.organizationId, point.businessUnitId);
         const sale = await tx.sale.create({
           data: {
             organizationId: cmd.organizationId,
@@ -416,20 +424,4 @@ export class SalePrismaRepository implements ISaleRepository {
       { timeout: 20_000 },
     );
   }
-
-  async setFiscalDocument(organizationId: string, id: string, actorId: string, fiscalDocumentNumber: string | null): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.sale.updateMany({ where: { id, organizationId, status: 'ISSUED' }, data: { fiscalDocumentNumber } });
-      if (count !== 1) throw new SaleChangedError();
-      await recordEvent(tx, {
-        organizationId,
-        documentType: DOC,
-        documentId: id,
-        action: 'FISCAL_DOCUMENT_SET',
-        userId: actorId,
-        data: { fiscalDocumentNumber },
-      });
-    });
-  }
 }
-
